@@ -70,6 +70,9 @@ struct DeliveryBackupView: View {
     @State private var recoveries: [URL] = []
     var body: some View {
         Form {
+            Section {
+                NavigationLink("Sao lưu tự động lúc 18h") { DailyBackupSettings() }
+            }
             Section("Chọn dữ liệu sao lưu") {
                 BackupPartPicker(available: BackupPart.all, selected: $exporting)
                 LabeledContent("Hồ sơ", value: "\(store.ledger.orders.count)")
@@ -166,6 +169,46 @@ private struct BackupPartPicker: View {
             .buttonStyle(.plain)
             .accessibilityValue(selected.contains(part) ? "Đã chọn" : "Chưa chọn")
             .accessibilityIdentifier("backup.part." + part.rawValue)
+        }
+    }
+}
+
+private struct DailyBackupSettings: View {
+    @ObservedObject private var manager = DailyBackupManager.shared
+    @State private var choosingFolder = false
+    @State private var folderError = ""
+    var body: some View {
+        Form {
+            Section("Lịch hằng ngày") {
+                Button(manager.folderName.isEmpty ? "Chọn thư mục sao lưu" : "Đổi thư mục sao lưu") { choosingFolder = true }
+                if !manager.folderName.isEmpty { LabeledContent("Thư mục", value: manager.folderName) }
+                Toggle("Tự động sao lưu lúc 18h", isOn: Binding(get: { manager.enabled }, set: manager.setEnabled))
+                    .disabled(manager.folderName.isEmpty || manager.parts.isEmpty)
+                Text("Chọn thư mục trong Tệp, ví dụ iCloud Drive. Mốc sao lưu là 18h giờ Việt Nam. Nếu iOS trì hoãn, Sendeli sẽ chạy bù khi được chạy nền hoặc khi mở lại.").font(.footnote)
+                if !folderError.isEmpty { Text(folderError).foregroundStyle(.orange) }
+            }
+            Section("Dữ liệu tự động sao lưu") {
+                BackupPartPicker(available: BackupPart.all, selected: Binding(get: { manager.parts }, set: manager.setParts))
+                Text("Sao lưu đơn hàng sẽ kèm ảnh chứng từ.").font(.footnote)
+            }
+            Section("Trạng thái") {
+                if manager.running { ProgressView("Đang ghi bản sao…") }
+                if let last = manager.lastSuccess {
+                    LabeledContent("Lần ghi thành công", value: last.formatted(date: .numeric, time: .shortened))
+                    if let name = manager.lastFile { Text(name).font(.caption).textSelection(.enabled) }
+                } else { Text("Chưa có bản sao tự động.") }
+                if !manager.issue.isEmpty { Text(manager.issue).foregroundStyle(.orange) }
+            }
+            Section("Chạy theo giờ bằng Phím tắt") {
+                Text("Trong Phím tắt → Tự động hóa, chọn 18:00 hằng ngày, Chạy ngay, rồi thêm tác vụ “Sao lưu Sendeli lúc 18h”. Cùng một kỳ chỉ ghi một lần.")
+            }
+        }
+        .disabled(manager.running)
+        .sendeliNavigationTitle("Sao lưu tự động")
+        .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
+            do { try manager.choose(result.get()); folderError = "" }
+            catch CocoaError.userCancelled { }
+            catch { folderError = error.localizedDescription }
         }
     }
 }

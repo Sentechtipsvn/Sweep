@@ -363,7 +363,7 @@ struct OrderReportView: View {
     @State private var selectedIDs: [UUID] = []
     @State private var initialized = false
     @State private var prepared: DeliveryReport?
-    @State private var sharing: DeliveryShare?
+    @State private var sharing: ReportAttachments?
     @State private var confirm = false
     @State private var copied = false
     @State private var preview: URL?
@@ -405,6 +405,9 @@ struct OrderReportView: View {
                     Button("Chia sẻ vào nhóm") { startShare(includeText: true) }
                         .buttonStyle(SweepPill())
                         .disabled(order.settlement == nil || store.busy).accessibilityIdentifier("report.share")
+                    if !selectedIDs.isEmpty {
+                        Text("Khi chia sẻ vào nhóm, Sendeli sao chép lời báo cáo để Sếp có thể dán nếu Zalo chỉ nhận ảnh.").font(.caption).foregroundStyle(.secondary)
+                    }
                     Button("Chỉ gửi ảnh") { startShare(includeText: false) }.disabled(selectedIDs.isEmpty || store.busy)
                 }
                 if let prepared, prepared.text == text,
@@ -467,10 +470,11 @@ struct OrderReportView: View {
             }
         }
         .sheet(item: $sharing, onDismiss: finishShare) { payload in
-            DeliveryShareSheet(items: payload.items, completion: { activity, completed, error in
+            DeliveryShareSheet(items: payload.caption.map { [$0 as Any] } ?? [], attachments: payload, completion: { activity, completed, error in
                 if let error { shareError = error.localizedDescription }
                 else if ReportShareResult.sentToZalo(activity: activity?.rawValue, completed: completed, failed: false) {
-                    completedReport = prepared
+                    if payload.images.count > 1 { needsSendConfirmation = true }
+                    else { completedReport = prepared }
                 } else if completed && !(activity?.rawValue.lowercased().hasPrefix("com.apple.") ?? false) {
                     needsSendConfirmation = true
                 }
@@ -484,10 +488,10 @@ struct OrderReportView: View {
             Button("Giữ ảnh", role: .cancel) { leaveReport() }
         } message: { Text("Bản chứng từ trong Sendeli vẫn được lưu. iOS có thể yêu cầu xác nhận xoá.") }
         .quickLookPreview($preview)
-        .alert("Đã gửi bộ ảnh này vào nhóm Zalo?", isPresented: $confirm) {
+        .alert("Nhóm Zalo đã nhận đủ báo cáo?", isPresented: $confirm) {
             Button("Đúng, đã gửi") { if let prepared { acknowledge(prepared) } }
             Button("Chưa gửi", role: .cancel) {}
-        }
+        } message: { Text("Kiểm tra đủ \(prepared?.evidenceIDs.count ?? 0) ảnh đã chọn trước khi xác nhận.") }
     }
     private func saveDraft() {
         guard initialized, !store.busy, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
@@ -526,7 +530,8 @@ struct OrderReportView: View {
                   let order = store.order(id) else { return }
             prepared = report
             if let urls = await store.outgoing(report, order: order) {
-                sharing = DeliveryShare(items: (includeText ? [report.text as Any] : []) + urls.map { $0 as Any })
+                if includeText, !urls.isEmpty { UIPasteboard.general.string = report.text }
+                sharing = ReportAttachments(images: urls, caption: includeText ? report.text : nil)
             }
         }
     }

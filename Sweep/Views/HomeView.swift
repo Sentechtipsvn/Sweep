@@ -52,6 +52,9 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Trợ lý giao hàng") {
+                if let group = URL(string: "https://zalo.me/g/secrqi075") {
+                    Link(destination: group) { Label("Nhóm Giao Hàng", systemImage: "person.3.fill") }
+                }
                 NavigationLink("Công đơn và QR công ty") { DeliverySettingsView() }
                 NavigationLink("Gia hạn Sendeli") { RenewalView() }
                 NavigationLink("Nhận ảnh bằng Phím tắt") { SweepShortcutGuide() }

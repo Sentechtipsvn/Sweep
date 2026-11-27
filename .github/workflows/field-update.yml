@@ -1,7 +1,7 @@
-name: Sendeli 0.9.2 field update
+name: Sendeli 0.9.3 field update
 on:
   push:
-    branches: ['test/sendeli-0.9.1-build18']
+    branches: ['release/sendeli-0.9.3']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,11 +29,11 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee device-build.log
           python3 Tools/package_ipa.py --app build-device/Build/Products/Release-iphoneos/Sweep.app \
-            --output dist/Sendeli-0.9.2-build19.ipa
+            --output dist/Sendeli-0.9.3-build20.ipa
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Sendeli-0.9.2-build19
+          name: Sendeli-0.9.3-build20
           path: dist/
           retention-days: 30
       - name: Boot iPhone 11 simulator
@@ -48,12 +48,19 @@ jobs:
           subprocess.run(['xcrun','simctl','boot',device],check=True)
           subprocess.run(['xcrun','simctl','bootstatus',device,'-b'],check=True,timeout=240)
           PYCODE
+      - name: Verify three independent image providers and selective backup on iOS
+        run: |
+          set -o pipefail
+          xcodebuild -project Sweep.xcodeproj -scheme SweepFeedback -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SWEEP_TEST_SIMULATOR" -derivedDataPath build-ui \
+            CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -only-testing:SweepFeedbackTests/FieldReleaseTests test
       - name: Test reminders, cancellation, relaunch, layout and existing delivery flows
         run: |
           set -o pipefail
           xcodebuild -project Sweep.xcodeproj -scheme Sweep -configuration Debug \
             -destination "platform=iOS Simulator,id=$SWEEP_TEST_SIMULATOR" -derivedDataPath build-ui \
             CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -resultBundlePath device-ui.xcresult \
+            -only-testing:SweepUITests/SweepUITests/testSharedImageReviewImportQRSetupAndRelaunch \
             -only-testing:SweepUITests/SweepUITests/testUpdate03CompactHeaderAndReminderPaymentConfirmationPersists \
             -only-testing:SweepUITests/SweepUITests/testUpdate03HistoryAndSettingsHaveSingleDestinations \
             -only-testing:SweepUITests/SweepUITests/testSendeliTwoTabsHistoryAndSearch \
@@ -75,10 +82,32 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Sendeli-build19-validation
+          name: Sendeli-build20-validation
           path: |
             device-build.log
             device-ui.log
             screenshots/
           if-no-files-found: ignore
           retention-days: 30
+
+  release:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sendeli-0.9.3-build20
+          path: dist
+      - name: Publish verified IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist
+        run: |
+          set -eu
+          sha256sum -c SHA256.txt
+          gh release create sendeli-0.9.3-build20 --target "$GITHUB_SHA" --title "Sendeli 0.9.3 (20)" \
+            --notes "Sửa điều hướng sau khi nhập phiếu, gửi nhiều ảnh báo cáo, sao lưu tự động theo mục lúc 18h và mở Nhóm Giao Hàng." \
+            Sendeli-0.9.3-build20.ipa SHA256.txt SIGNING-METADATA.json

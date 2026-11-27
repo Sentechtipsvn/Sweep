@@ -173,10 +173,12 @@ enum DeliveryBackup {
             try handle.write(contentsOf: Data(SHA256.hash(data: manifest)))
             try handle.write(contentsOf: manifest)
             for file in ledger.allEvidence {
+                try Task.checkCancellation()
                 let reader = try FileHandle(forReadingFrom: evidence.appendingPathComponent(file.filename))
                 defer { try? reader.close() }
                 var hash = SHA256(); var bytes: Int64 = 0
                 while let data = try reader.read(upToCount: 1024 * 1024), !data.isEmpty {
+                    try Task.checkCancellation()
                     bytes += Int64(data.count)
                     guard bytes <= file.bytes else { throw DeliveryError.invalid("Ảnh nguồn đã đổi kích thước.") }
                     hash.update(data: data); try handle.write(contentsOf: data)

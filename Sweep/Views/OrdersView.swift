@@ -10,7 +10,7 @@ struct OrdersView: View {
     @State private var sharedInbox = false
     @State private var refreshingInbox = false
     @State private var inboxRefreshRequested = false
-    @State private var path: [UUID] = []
+    @State private var presentedOrder: UUID?
     @State private var query = ""
     @State private var filter = "Đang giao"
     @State private var period = DeliveryPeriod.day
@@ -27,7 +27,7 @@ struct OrdersView: View {
         }
     }
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             TimelineView(.periodic(from: .now, by: 60)) { clock in
                 let orders = visible(clock.date)
                 let work = DeliveryWorkItem.items(store.ledger, now: clock.date)
@@ -63,7 +63,7 @@ struct OrdersView: View {
                         }.frame(maxWidth: .infinity).padding(.vertical, 20)
                     }
                     ForEach(orders) { order in
-                        NavigationLink(value: order.id) { SendeliOrderRow(order: order) }.buttonStyle(.plain).accessibilityIdentifier("order.\(order.code)")
+                        Button { presentedOrder = order.id } label: { SendeliOrderRow(order: order) }.buttonStyle(.plain).accessibilityIdentifier("order.\(order.code)")
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 if filter == "Đang giao" {
                                     Button("Hủy nhập nhầm", role: .destructive) { mistaken = order }
@@ -81,7 +81,7 @@ struct OrdersView: View {
                 if order.cash == 0 && order.bank == 0 && order.reportAcks.isEmpty && (order.customerTransfers ?? []).isEmpty {
                     Button("Hủy nhập nhầm", role: .destructive) { _ = store.change { try $0.cancelMistakenOrder(order.id) } }
                 } else {
-                    Button("Kiểm tra chi tiết") { path.append(order.id) }
+                    Button("Kiểm tra chi tiết") { presentedOrder = order.id }
                 }
                 Button("Giữ đơn", role: .cancel) {}
             } message: { order in
@@ -89,13 +89,13 @@ struct OrdersView: View {
             }
             .sendeliNavigationTitle("Đơn hàng")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { newOrder = true } label: { Label("Nhận đơn", systemImage: "plus") }.accessibilityIdentifier("orders.new").disabled(store.busy || store.blocked) } }
-            .navigationDestination(for: UUID.self) { OrderDetailView(id: $0) }
+            .navigationDestination(item: $presentedOrder) { OrderDetailView(id: $0) }
             .navigationDestination(isPresented: $showWork) { DeliveryWorkView() }
             .sheet(isPresented: $newOrder, onDismiss: openSavedOrder) { OrderIntakeView { id in savedOrder = id; newOrder = false } }
             .sheet(isPresented: $sharedInbox, onDismiss: openSavedOrder) { SharedInboxView(inbox: inbox) { id in savedOrder = id; sharedInbox = false } }
-            .task { await refreshInbox(); if let id = router.orderID, store.order(id) != nil { path = [id]; router.orderID = nil } }
+            .task { await refreshInbox(); if let id = router.orderID, store.order(id) != nil { presentedOrder = id; router.orderID = nil } }
             .onReceive(NotificationCenter.default.publisher(for: .sweepInboxReceived)) { _ in Task { await refreshInbox() } }
-            .onChange(of: router.orderID) { _, id in if let id, store.order(id) != nil { path = [id]; router.orderID = nil } }
+            .onChange(of: router.orderID) { _, id in if let id, store.order(id) != nil { presentedOrder = id; router.orderID = nil } }
             .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await refreshInbox() } } }
         }
     }
@@ -117,12 +117,16 @@ struct OrdersView: View {
             }
             #endif
             await inbox.reload()
-            if !inbox.items.isEmpty, !newOrder, !sharedInbox, !store.busy, !store.blocked { sharedInbox = true }
+            if !inbox.items.isEmpty, savedOrder == nil, !newOrder, !sharedInbox, !store.busy, !store.blocked { sharedInbox = true }
         } while inboxRefreshRequested
     }
     private func openSavedOrder() {
         guard let id = savedOrder else { return }
-        savedOrder = nil; query = ""; filter = "Đang giao"; path.append(id)
+        savedOrder = nil
+        guard store.order(id) != nil else { return }
+        query = ""
+        filter = "Đang giao"
+        presentedOrder = id
     }
 }
 

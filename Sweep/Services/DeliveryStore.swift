@@ -2,6 +2,7 @@ import SwiftUI
 
 @MainActor
 final class DeliveryStore: ObservableObject {
+    static let shared = DeliveryStore()
     @Published private(set) var ledger = DeliveryLedger()
     @Published private(set) var busy = false
     @Published private(set) var blocked = false
@@ -67,13 +68,28 @@ final class DeliveryStore: ObservableObject {
     var shareCache: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("DeliveryShares", isDirectory: true) }
     func outgoing(_ report: DeliveryReport, order: DeliveryOrder) async -> [URL]? {
         guard !busy, !blocked else { return nil }; busy = true; defer { busy = false }
-        let files = report.evidenceIDs.compactMap { id in order.evidence.first { $0.id == id } }, dir = evidenceDirectory, cache = shareCache
+        let dir = evidenceDirectory, cache = shareCache
         do {
             return try await Task.detached(priority: .userInitiated) {
                 try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
-                return try files.map { file in
-                    try EvidenceFiles.verify(file, directory: dir)
-                    return try InvoiceImageEncoder.compact(dir.appendingPathComponent(file.filename), directory: cache)
+                let batch = cache.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: batch, withIntermediateDirectories: false)
+                do {
+                    return try report.evidenceIDs.enumerated().map { index, id in
+                        guard let file = order.activeEvidence.first(where: { $0.id == id }) else {
+                            throw DeliveryError.invalid("Thiếu ảnh trong bộ đã chọn. Mở lại báo cáo để kiểm tra.")
+                        }
+                        return try autoreleasepool {
+                            try EvidenceFiles.verify(file, directory: dir)
+                            let jpeg = try InvoiceImageEncoder.compact(dir.appendingPathComponent(file.filename), directory: batch)
+                            let named = batch.appendingPathComponent(String(format: "Sendeli-%03d.jpg", index + 1))
+                            try FileManager.default.moveItem(at: jpeg, to: named)
+                            return named
+                        }
+                    }
+                } catch {
+                    try? FileManager.default.removeItem(at: batch)
+                    throw error
                 }
             }.value
         } catch { message = error.localizedDescription; return nil }
@@ -284,5 +300,41 @@ extension DeliveryStore {
             announceSuccess(reset ? "Đã sao lưu và đặt lại sổ" : "Đã sao lưu và dọn dữ liệu tạm")
             return destination
         } catch { message = "Chưa hoàn tất: " + error.localizedDescription; return nil }
+    }
+}
+
+extension DeliveryStore {
+    func writeDailyBackup(to folder: URL, slot: Date, parts: Set<BackupPart>) async throws -> URL {
+        guard !blocked, !busy else { throw DeliveryError.invalid("Sổ đang bận hoặc chưa mở được.") }
+        busy = true
+        defer { busy = false }
+        let snapshot = ledger
+        let directory = evidenceDirectory
+        let date = DeliveryMonth.calendar.dateComponents([.year, .month, .day], from: slot)
+        let filename = String(format: "Sendeli-%04d-%02d-%02d-18h-", date.year!, date.month!, date.day!) + UUID().uuidString.prefix(8) + ".sweepbackup"
+        let job = Task.detached(priority: .utility) {
+            let fm = FileManager.default
+            let temporary = fm.temporaryDirectory.appendingPathComponent("Daily-" + UUID().uuidString)
+            defer { try? fm.removeItem(at: temporary) }
+            try Task.checkCancellation()
+            try DeliveryBackup.write(snapshot, evidence: directory, to: temporary, parts: parts)
+            let destination = folder.appendingPathComponent(filename)
+            var coordinationError: NSError?
+            var writeError: Error?
+            NSFileCoordinator().coordinate(writingItemAt: destination, options: [], error: &coordinationError) { target in
+                // Publish only a complete archive, even for a file provider on another volume.
+                let partial = target.deletingLastPathComponent().appendingPathComponent("." + UUID().uuidString + ".partial")
+                defer { try? fm.removeItem(at: partial) }
+                do {
+                    try Task.checkCancellation()
+                    try fm.copyItem(at: temporary, to: partial)
+                    try Task.checkCancellation()
+                    try fm.moveItem(at: partial, to: target)
+                } catch { writeError = error }
+            }
+            if let error = coordinationError as Error? ?? writeError { throw error }
+            return destination
+        }
+        return try await withTaskCancellationHandler(operation: { try await job.value }, onCancel: { job.cancel() })
     }
 }

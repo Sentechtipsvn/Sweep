@@ -143,12 +143,43 @@ private struct EvidenceCamera: UIViewControllerRepresentable {
 }
 
 struct DeliveryShare: Identifiable { let id = UUID(); let items: [Any] }
+struct ReportAttachments: Identifiable {
+    let id = UUID()
+    let images: [URL]
+    let caption: String?
+
+    func configuration() -> UIActivityItemsConfiguration {
+        let providers = images.map { image in
+            let provider = NSItemProvider()
+            provider.suggestedName = image.lastPathComponent
+            provider.registerFileRepresentation(forTypeIdentifier: UTType.jpeg.identifier, fileOptions: [], visibility: .all) { reply in
+                reply(image, false, nil)
+                return nil
+            }
+            provider.registerDataRepresentation(forTypeIdentifier: UTType.jpeg.identifier, visibility: .all) { reply in
+                do { reply(try Data(contentsOf: image, options: .mappedIfSafe), nil) }
+                catch { reply(nil, error) }
+                return nil
+            }
+            return provider
+        }
+        let configuration = UIActivityItemsConfiguration(itemProviders: providers)
+        configuration.metadataProvider = { key in key == .messageBody ? caption : nil }
+        return configuration
+    }
+}
 struct DeliveryShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
+    var items: [Any] = []
+    var attachments: ReportAttachments? = nil
     @Environment(\.dismiss) private var dismiss
     var completion: ((UIActivity.ActivityType?, Bool, Error?) -> Void)? = nil
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        let controller: UIActivityViewController
+        if let attachments, !attachments.images.isEmpty {
+            controller = UIActivityViewController(activityItemsConfiguration: attachments.configuration())
+        } else {
+            controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        }
         controller.completionWithItemsHandler = { activity, completed, _, error in
             DispatchQueue.main.async {
                 if let completion { completion(activity, completed, error) }

@@ -2,8 +2,10 @@ import SwiftUI
 
 @main
 struct SweepApp: App {
+    @UIApplicationDelegateAdaptor(BackupAppDelegate.self) private var appDelegate
+    @StateObject private var backup = DailyBackupManager.shared
     @StateObject private var library = PhotoStore()
-    @StateObject private var delivery = DeliveryStore()
+    @StateObject private var delivery = DeliveryStore.shared
     @StateObject private var router = SweepRouter()
     @StateObject private var renewal = RenewalManager()
     @StateObject private var attendance = AttendanceReminderManager()
@@ -34,6 +36,9 @@ struct SweepApp: App {
             .onChange(of: delivery.ledger.settings.holidays) { _, _ in Task { await attendance.refresh(delivery.ledger) } }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in Task { await attendance.refresh(delivery.ledger) } }
             .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await renewal.refresh(); await attendance.refresh(delivery.ledger) } } }
+            .task(id: scenePhase == .active && backup.enabled) {
+                if scenePhase == .active && backup.enabled { await backup.whileActive() }
+            }
             .background(DeliveryFeedback(store: delivery).frame(width: 0, height: 0))
             .task {
                 #if DEBUG
