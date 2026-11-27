@@ -63,7 +63,7 @@ struct OrdersView: View {
                         }.frame(maxWidth: .infinity).padding(.vertical, 20)
                     }
                     ForEach(orders) { order in
-                        Button { presentedOrder = order.id } label: { SendeliOrderRow(order: order) }.buttonStyle(.plain).accessibilityIdentifier("order.\(order.code)")
+                        NavigationLink { OrderDetailView(id: order.id) } label: { SendeliOrderRow(order: order).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityIdentifier("order.\(order.code)")
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 if filter == "Đang giao" {
                                     Button("Hủy nhập nhầm", role: .destructive) { mistaken = order }
