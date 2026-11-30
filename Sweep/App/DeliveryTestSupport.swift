@@ -9,6 +9,10 @@ extension DeliveryStore {
             try ledger.saveContact(DeliveryContact(name: "Liên hệ thử 01", phone: "0900000001", zalo: "", aliases: "TEL", role: "Bán hàng"))
             try ledger.saveContact(DeliveryContact(name: "Liên hệ thử 02", phone: "0900000002", zalo: "", aliases: "", role: "Tài xế"))
             try ledger.savePlace(DeliveryPlace(customer: "Điểm giao thử", phone: "0900000003", address: "Địa chỉ thử nghiệm", kind: "Khách hàng"))
+            if ProcessInfo.processInfo.arguments.contains("--long-place-fixture") {
+                try ledger.savePlace(DeliveryPlace(customer: "Điểm giao có tên rất dài ở chợ đầu mối", phone: "",
+                    address: "Khu giao nhận hàng hóa, cổng phía sau nhà kho, quầy số 125 trên đường nội bộ của chợ", kind: "Khách hàng"))
+            }
         }
     }
     func installUITestFixture() {

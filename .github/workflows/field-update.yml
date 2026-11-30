@@ -70,6 +70,8 @@ jobs:
             -only-testing:SweepUITests/SweepUITests/testShortcutAcceptsInvoiceFileAndImageData \
             -only-testing:SweepUITests/SweepUITests/testWrongOrderSwipeShowsFeeAndCancels \
             -only-testing:SweepUITests/SweepUITests/testPlaceEditorAcceptsMapLinkAndBackupAllowsPlacesAlone \
+            -only-testing:SweepUITests/SweepUITests/testSavedPlaceActionsAlignAndDeleteRequiresConfirmation \
+            -only-testing:SweepUITests/SweepUITests/testUpdate02AttendanceCalendarSavesAndPersists \
             -only-testing:SweepUITests/SweepUITests/testReportImageSelectionAndCompactTransferCaption \
             -only-testing:SweepUITests/SweepUITests/testHotfixFreightConfirmationAndHorizontalImageButtons \
             test | tee device-ui.log

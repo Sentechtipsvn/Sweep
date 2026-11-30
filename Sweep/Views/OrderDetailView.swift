@@ -517,13 +517,10 @@ struct OrderReportView: View {
     private func startShare(includeText: Bool) {
         Task {
             guard store.change({ try $0.saveReportDraft(id, text: text, evidenceIDs: selectedIDs) }),
-                  let report = await store.prepareReport(id, text: text, evidenceIDs: selectedIDs),
-                  let order = store.order(id) else { return }
+                  let (report, urls) = await store.prepareReport(id, text: text, evidenceIDs: selectedIDs) else { return }
             prepared = report
-            if let urls = await store.outgoing(report, order: order) {
-                if includeText, !urls.isEmpty { UIPasteboard.general.string = report.text }
-                sharing = ReportAttachments(images: urls, caption: includeText ? report.text : nil)
-            }
+            if includeText, !urls.isEmpty { UIPasteboard.general.string = report.text }
+            sharing = ReportAttachments(images: urls, caption: includeText ? report.text : nil)
         }
     }
 }

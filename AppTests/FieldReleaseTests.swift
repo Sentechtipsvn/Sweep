@@ -64,8 +64,7 @@ final class FieldReleaseTests: XCTestCase {
         for count in [1, 2, 3, 5] {
             let selected = Array(order.evidence.reversed().prefix(count))
             let report = DeliveryReport(revision: 0, text: order.customer, evidenceIDs: selected.map(\.id))
-            let batch = await store.outgoing(report, order: order)
-            let urls = try XCTUnwrap(batch)
+            let urls = try DeliveryStore.prepareImages(report, order: order, evidence: store.evidenceDirectory, cache: root.appendingPathComponent("cache"))
             defer { if let dir = urls.first?.deletingLastPathComponent() { try? FileManager.default.removeItem(at: dir) } }
             let providers = ReportAttachments(images: urls, caption: report.text).configuration().itemProvidersForActivityItemsConfiguration
             XCTAssertEqual(providers.count, count)
@@ -85,9 +84,11 @@ final class FieldReleaseTests: XCTestCase {
         }
         try FileManager.default.removeItem(at: store.url(order.evidence[1]))
         let report = DeliveryReport(revision: 0, text: order.customer, evidenceIDs: order.evidence.map(\.id))
-        let incomplete = await store.outgoing(report, order: order)
-        XCTAssertNil(incomplete)
-        XCTAssertTrue(store.message?.contains("2/5") == true)
+        let cache = root.appendingPathComponent("cache")
+        XCTAssertThrowsError(try DeliveryStore.prepareImages(report, order: order, evidence: store.evidenceDirectory, cache: cache)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("2/5"))
+        }
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: cache.path).isEmpty)
     }
 
     func testManualBackupRestoresOriginalPhotoAndOrder() async throws {

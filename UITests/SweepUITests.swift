@@ -64,6 +64,43 @@ final class SweepUITests: XCTestCase {
         app.buttons["backup.part.places"].tap()
         XCTAssertTrue(export.isEnabled); XCTAssertEqual(app.buttons["backup.part.photos"].value as? String, "Chưa chọn")
     }
+    func testSavedPlaceActionsAlignAndDeleteRequiresConfirmation() throws {
+        continueAfterFailure = false
+        for appearance in ["Light", "Dark"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN", "-AppleInterfaceStyle", appearance,
+                                   "--delivery-ui-testing", "--reset-delivery", "--update02-ui-testing", "--long-place-fixture"]
+            app.launch()
+            app.tabBars.buttons["Công cụ"].tap()
+            app.buttons["Vị trí"].tap()
+            let menu = app.buttons["Tùy chọn Điểm giao thử"]
+            XCTAssertTrue(menu.waitForExistence(timeout: 10))
+            let firstRow = app.cells.containing(.button, identifier: "Tùy chọn Điểm giao thử").firstMatch
+            let call = firstRow.buttons["contact.call"]
+            let navigate = firstRow.buttons["Mở chỉ đường"]
+            XCTAssertEqual(menu.frame.midX, call.frame.midX, accuracy: 2)
+            XCTAssertEqual(menu.frame.midX, navigate.frame.midX, accuracy: 2)
+            XCTAssertEqual(call.frame.midY, firstRow.staticTexts["0900000003"].frame.midY, accuracy: 3)
+            XCTAssertEqual(navigate.frame.midY, firstRow.staticTexts["Địa chỉ thử nghiệm"].frame.midY, accuracy: 3)
+            let second = app.cells.containing(.button, identifier: "Tùy chọn Điểm giao có tên rất dài ở chợ đầu mối").firstMatch
+            XCTAssertTrue(second.exists)
+            XCTAssertFalse(second.buttons["contact.call"].exists)
+            XCTAssertEqual(second.buttons["Mở chỉ đường"].frame.midX, menu.frame.midX, accuracy: 2)
+            attach(app, name: "places-" + appearance)
+            menu.tap()
+            XCTAssertTrue(app.buttons["Chỉnh sửa vị trí"].exists)
+            XCTAssertTrue(app.buttons["Sao chép địa chỉ"].exists)
+            XCTAssertTrue(app.buttons["Chia sẻ vị trí"].exists)
+            app.buttons["Xóa vị trí"].tap()
+            app.alerts.buttons["Hủy"].tap()
+            XCTAssertTrue(menu.exists)
+            app.tabBars.buttons["Cài đặt"].tap()
+            XCTAssertTrue(app.buttons["Sao lưu và khôi phục"].exists)
+            attach(app, name: "settings-" + appearance)
+            app.terminate()
+        }
+    }
+
     func testSendeliTwoTabsHistoryAndSearch() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
