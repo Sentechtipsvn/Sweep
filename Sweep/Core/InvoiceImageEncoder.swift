@@ -76,7 +76,7 @@ enum InvoiceImageEncoder {
         guard let writer = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageDestinationMetadata: CGImageMetadataCreateMutable(),
-            kCGImageDestinationExcludeGPS: true, kCGImageDestinationExcludeXMP: true,
+            kCGImageMetadataShouldExcludeGPS: true, kCGImageMetadataShouldExcludeXMP: true,
             kCGImageDestinationEmbedThumbnail: false
         ]
         guard CGImageDestinationCopyImageSource(writer, source.input, options as CFDictionary, nil),
