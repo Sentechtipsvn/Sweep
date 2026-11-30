@@ -2,7 +2,7 @@ import Photos
 import UIKit
 
 enum OriginalPhotoPolicy: String, CaseIterable {
-    case ask = "Hỏi sau khi gửi", always = "Luôn cho phép", keep = "Luôn giữ ảnh"
+    case ask = "Hỏi sau khi gửi", keep = "Luôn giữ ảnh"
     static let key = "sendeli.report.originals.policy"
 }
 

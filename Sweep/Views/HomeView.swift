@@ -43,66 +43,100 @@ private struct ToolIcon: View {
 }
 
 struct SettingsView: View {
-    @EnvironmentObject private var library: PhotoStore
     @EnvironmentObject private var delivery: DeliveryStore
     @EnvironmentObject private var attendance: AttendanceReminderManager
-    @AppStorage(OriginalPhotoPolicy.key) private var originalPhotoPolicy = OriginalPhotoPolicy.ask.rawValue
+    var body: some View {
+        List {
+            Section("Trợ lý giao hàng") {
+                if let group = URL(string: "https://zalo.me/g/secrqi075") {
+                    Link(destination: group) { SettingsExternalLabel(title: "Nhóm Giao Hàng", icon: "person.3.fill") }
+                }
+                NavigationLink { DeliverySettingsView() } label: { Label("Công đơn và QR công ty", systemImage: "qrcode") }
+                NavigationLink { RenewalView() } label: { Label("Gia hạn Sendeli", systemImage: "calendar.badge.clock") }
+                NavigationLink { SweepShortcutGuide() } label: { Label("Nhận ảnh bằng Phím tắt", systemImage: "square.and.arrow.down") }
+                NavigationLink { DeliveryBackupView() } label: { Label("Sao lưu và khôi phục", systemImage: "externaldrive") }
+            }
+            Section("Nhắc chấm công") {
+                Toggle(isOn: Binding(get: { attendance.enabled }, set: { value in Task { await attendance.setEnabled(value, ledger: delivery.ledger) } })) {
+                    Label("Nhắc lúc 08:00", systemImage: "alarm")
+                }
+                NavigationLink { WorkHolidaySettings() } label: { Label("Lịch nghỉ lễ công ty", systemImage: "calendar") }
+                NavigationLink {
+                    Form {
+                        Section { Text(attendance.status) }
+                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                            Link("Mở cài đặt thông báo của iOS", destination: url)
+                        }
+                    }.sendeliNavigationTitle("Cài đặt thông báo")
+                } label: { Label("Cài đặt thông báo", systemImage: "bell.badge") }
+            }
+            Section("Quyền riêng tư") {
+                NavigationLink { PhotoAccessSettings() } label: { Label("Quyền truy cập", systemImage: "hand.raised") }
+                NavigationLink { DataProtectionSettings() } label: { Label("Bảo vệ dữ liệu", systemImage: "lock.shield") }
+            }
+            Section("Giới thiệu") {
+                LabeledContent { Text("\(AppRelease.version) (\(AppRelease.build)) · thử nghiệm") } label: { Label("Phiên bản", systemImage: "info.circle") }
+                LabeledContent { Text("© Sentechtipsvn") } label: { Label("Phát triển", systemImage: "hammer") }
+            }
+        }.listStyle(.insetGrouped).buttonStyle(.automatic).sendeliNavigationTitle("Cài đặt")
+    }
+}
+
+private struct SettingsExternalLabel: View {
+    let title: String
+    let icon: String
+    var body: some View {
+        HStack {
+            Label { Text(title).foregroundStyle(.primary) } icon: { Image(systemName: icon) }
+            Spacer()
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+        }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+    }
+}
+
+private struct PhotoAccessSettings: View {
+    @EnvironmentObject private var library: PhotoStore
     @AppStorage("photoLimit") private var photoLimit = 500
     @AppStorage("allowCloudScan") private var allowCloud = false
     var body: some View {
         Form {
-            Section("Trợ lý giao hàng") {
-                if let group = URL(string: "https://zalo.me/g/secrqi075") {
-                    Link(destination: group) { Label("Nhóm Giao Hàng", systemImage: "person.3.fill") }
-                }
-                NavigationLink("Công đơn và QR công ty") { DeliverySettingsView() }
-                NavigationLink("Gia hạn Sendeli") { RenewalView() }
-                NavigationLink("Nhận ảnh bằng Phím tắt") { SweepShortcutGuide() }
-                NavigationLink("Sao lưu và khôi phục sổ / ảnh") { DeliveryBackupView() }
-                Text("Sổ lưu trên thiết bị. Xóa app có thể xóa sổ; xuất bản sao ra Tệp trước khi đổi máy hoặc cài lại.").font(.footnote).foregroundStyle(.secondary)
-            }
-            Section("Nhắc chấm công") {
-                Toggle("Nhắc lúc 08:00", isOn: Binding(get: { attendance.enabled }, set: { value in Task { await attendance.setEnabled(value, ledger: delivery.ledger) } }))
-                NavigationLink("Lịch nghỉ lễ của công ty") { WorkHolidaySettings() }
-                Text(attendance.status).font(.footnote).foregroundStyle(.secondary)
-                Button("Mở cài đặt thông báo") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
-            }
-            Section("Ảnh gốc sau khi gửi Zalo") {
-                Picker("Xoá khỏi thư viện Ảnh", selection: $originalPhotoPolicy) {
-                    ForEach(OriginalPhotoPolicy.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
-                }
-            }
-            Section("Quét thư viện ảnh") {
-                Stepper("\(photoLimit) ảnh gần nhất", value: $photoLimit, in: 100...5000, step: 100)
-                    .disabled(library.busy)
-                Toggle("Cho tải ảnh gốc từ iCloud khi quét", isOn: $allowCloud)
-                    .disabled(library.busy)
-                Text("Tắt để ưu tiên dữ liệu đang có trên máy. Ảnh gốc chưa tải sẽ được bỏ qua khi đối chiếu. Bật có thể dùng mạng và tăng dung lượng tạm.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
             Section("Quyền truy cập") {
-                Button("Mở cài đặt quyền của Sendeli") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    Link("Mở cài đặt quyền của Sendeli", destination: url)
                 }
                 Text("Quyền ảnh giới hạn chỉ cho Sendeli xem các ảnh Sếp đã chọn. App không thể dọn cache của các ứng dụng khác hoặc toàn bộ Dữ liệu hệ thống.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Section("Cách Sendeli bảo vệ dữ liệu") {
-                Label("Chỉ xóa ảnh sau khi Sếp xác nhận", systemImage: "checkmark.shield")
-                Label("Nén thành bản mới, giữ ảnh đầu vào", systemImage: "doc.on.doc")
-                Label("Không gửi ảnh lên máy chủ của Sendeli", systemImage: "iphone")
-                Text("Xóa ảnh trong iCloud Photos được đồng bộ sang thiết bị khác. Ảnh vào Đã xóa gần đây; dung lượng trống không nhất thiết tăng ngay.")
+            Section("Quét thư viện ảnh") {
+                Stepper("\(photoLimit) ảnh gần nhất", value: $photoLimit, in: 100...5000, step: 100).disabled(library.busy)
+                Toggle("Cho tải ảnh gốc từ iCloud khi quét", isOn: $allowCloud).disabled(library.busy)
+                Text("Bật để tải ảnh gốc còn trên iCloud khi đối chiếu. Thao tác này có thể dùng mạng và tăng dung lượng tạm.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Section {
-                LabeledContent("Phiên bản", value: "\(AppRelease.version) (\(AppRelease.build)) · thử nghiệm")
-                LabeledContent("Phát triển", value: "© Sentechtipsvn")
-                Text("Sổ giao hàng hoạt động offline sau khi nhập đủ ảnh. Chia sẻ báo cáo do Sếp chọn ứng dụng và xác nhận gửi.")
-                    .font(.footnote).foregroundStyle(.secondary)
+        }.sendeliNavigationTitle("Quyền truy cập").buttonStyle(.automatic)
+            .onChange(of: photoLimit) { _, _ in if library.canRead { library.reload() } }
+    }
+}
+
+private struct DataProtectionSettings: View {
+    @AppStorage(OriginalPhotoPolicy.key) private var policy = OriginalPhotoPolicy.ask.rawValue
+    var body: some View {
+        Form {
+            Section("Ảnh gốc sau khi gửi Zalo") {
+                Picker("Ảnh trong thư viện", selection: Binding(get: {
+                    policy == OriginalPhotoPolicy.keep.rawValue ? OriginalPhotoPolicy.keep : .ask
+                }, set: { policy = $0.rawValue })) {
+                    Text(OriginalPhotoPolicy.ask.rawValue).tag(OriginalPhotoPolicy.ask)
+                    Text(OriginalPhotoPolicy.keep.rawValue).tag(OriginalPhotoPolicy.keep)
+                }
+                Text("Chỉ xóa ảnh sau khi Sếp xác nhận. Xóa trong iCloud Photos sẽ đồng bộ sang thiết bị khác. Ảnh vào Đã xóa gần đây, dung lượng trống có thể chưa tăng ngay.")
             }
-        }
-        .sendeliNavigationTitle("Cài đặt")
-        .onChange(of: photoLimit) { _, _ in if library.canRead { library.reload() } }
+            Section("Sổ và ảnh chứng từ") {
+                Text("Sổ lưu trên thiết bị. Xóa ứng dụng có thể xóa sổ. Xuất bản sao ra Tệp trước khi đổi máy hoặc cài lại.")
+                Text("Sendeli tạo bản JPEG riêng khi chia sẻ và giữ ảnh đã nhập. Bản sao lưu có thể chứa ảnh gốc cùng thông tin vị trí trong ảnh. Chỉ lưu hoặc chuyển bản sao đến nơi tin cậy.")
+                Text("Sổ giao hàng hoạt động offline sau khi nhập đủ ảnh. Sendeli không gửi ảnh lên máy chủ của Sendeli. Sếp chọn ứng dụng nhận và xác nhận gửi báo cáo.")
+            }
+        }.sendeliNavigationTitle("Bảo vệ dữ liệu").buttonStyle(.automatic)
     }
 }
 

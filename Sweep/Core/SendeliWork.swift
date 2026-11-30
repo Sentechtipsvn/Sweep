@@ -69,8 +69,8 @@ extension DeliveryOrder {
 }
 
 enum ReportShareResult {
-    static func sentToZalo(activity: String?, completed: Bool, failed: Bool) -> Bool {
-        guard completed, !failed, let target = activity?.lowercased() else { return false }
-        return target == "vn.com.vng.zingalo" || target.hasPrefix("vn.com.vng.zingalo.")
+    static func requiresReceiptCheck(activity: String?, completed: Bool, failed: Bool) -> Bool {
+        guard completed, !failed, let target = activity?.lowercased(), !target.isEmpty else { return false }
+        return !target.hasPrefix("com.apple.")
     }
 }

@@ -59,11 +59,6 @@ final class DeliveryStore: ObservableObject {
             message = storageIssue
         }
     }
-    nonisolated private static func importCompact(_ image: URL, role: EvidenceRole, directory: URL) throws -> DeliveryEvidence {
-        let compact = try InvoiceImageEncoder.compact(image)
-        defer { try? FileManager.default.removeItem(at: compact) }
-        return try EvidenceFiles.importImage(compact, role: role, directory: directory)
-    }
     var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
     var shareCache: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("DeliveryShares", isDirectory: true) }
     func outgoing(_ report: DeliveryReport, order: DeliveryOrder) async -> [URL]? {
@@ -80,11 +75,15 @@ final class DeliveryStore: ObservableObject {
                             throw DeliveryError.invalid("Thiếu ảnh trong bộ đã chọn. Mở lại báo cáo để kiểm tra.")
                         }
                         return try autoreleasepool {
-                            try EvidenceFiles.verify(file, directory: dir)
-                            let jpeg = try InvoiceImageEncoder.compact(dir.appendingPathComponent(file.filename), directory: batch)
                             let named = batch.appendingPathComponent(String(format: "Sendeli-%03d.jpg", index + 1))
-                            try FileManager.default.moveItem(at: jpeg, to: named)
-                            return named
+                            do {
+                                try EvidenceFiles.verify(file, directory: dir)
+                                try InvoiceImageEncoder.shareJPEG(dir.appendingPathComponent(file.filename), to: named,
+                                                                position: index + 1, count: report.evidenceIDs.count)
+                                return named
+                            } catch {
+                                throw DeliveryError.invalid("Chưa chuẩn bị được ảnh \(index + 1)/\(report.evidenceIDs.count). \(error.localizedDescription) Kiểm tra ảnh và bấm chia sẻ để thử lại.")
+                            }
                         }
                     }
                 } catch {
@@ -124,7 +123,7 @@ final class DeliveryStore: ObservableObject {
         do {
             if let image {
                 let directory = evidenceDirectory
-                file = try await Task.detached(priority: .userInitiated) { try Self.importCompact(image, role: .invoice, directory: directory) }.value
+                file = try await Task.detached(priority: .userInitiated) { try EvidenceFiles.importImage(image, role: .invoice, directory: directory) }.value
                 if !allowRepeatedImage, let file, let duplicate = ledger.orders.first(where: { $0.evidence.contains { $0.role == .invoice && $0.sha256 == file.sha256 } }) {
                     try? FileManager.default.removeItem(at: url(file))
                     message = "Ảnh này đã có trong phiếu \(duplicate.code). Mở hồ sơ cũ để kiểm tra; nếu là một phiếu khác hợp lệ, bật xác nhận dùng lại ảnh."
@@ -150,7 +149,7 @@ final class DeliveryStore: ObservableObject {
         var file: DeliveryEvidence?
         do {
             let directory = evidenceDirectory
-            let imported = try await Task.detached(priority: .userInitiated) { try Self.importCompact(image, role: role, directory: directory) }.value
+            let imported = try await Task.detached(priority: .userInitiated) { try EvidenceFiles.importImage(image, role: role, directory: directory) }.value
             file = imported
             var next = ledger
             if let id {

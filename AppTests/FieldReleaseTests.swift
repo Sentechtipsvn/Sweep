@@ -37,6 +37,82 @@ final class FieldReleaseTests: XCTestCase {
             XCTAssertEqual(data, try Data(contentsOf: urls[index]))
         }
     }
+    func testBatchPreparationPreservesSourceOrderAndRejectsAMissingAttachment() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = DeliveryStore(root: root)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 3200, height: 2000), format: format)
+        var order = DeliveryOrder(code: "QA", customer: "Khách kiểm thử", total: 1)
+        for index in 0..<5 {
+            let image = renderer.image { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 3200, height: 2000))
+                for y in stride(from: 40, to: 1950, by: 36) {
+                    let line = String(repeating: "PHIẾU \(index) · \(y)   123.456 đ     ", count: 9) as NSString
+                    line.draw(at: CGPoint(x: 50, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: 25), .foregroundColor: UIColor.black])
+                }
+            }
+            let data = try XCTUnwrap(image.jpegData(compressionQuality: 0.98))
+            let input = root.appendingPathComponent("source\(index).jpg")
+            try data.write(to: input)
+            let file = try EvidenceFiles.importImage(input, role: .invoice, directory: store.evidenceDirectory)
+            XCTAssertEqual(try Data(contentsOf: store.url(file)), data)
+            order.evidence.append(file)
+        }
+        for count in [1, 2, 3, 5] {
+            let selected = Array(order.evidence.reversed().prefix(count))
+            let report = DeliveryReport(revision: 0, text: order.customer, evidenceIDs: selected.map(\.id))
+            let batch = await store.outgoing(report, order: order)
+            let urls = try XCTUnwrap(batch)
+            defer { if let dir = urls.first?.deletingLastPathComponent() { try? FileManager.default.removeItem(at: dir) } }
+            let providers = ReportAttachments(images: urls, caption: report.text).configuration().itemProvidersForActivityItemsConfiguration
+            XCTAssertEqual(providers.count, count)
+            for (i, url) in urls.enumerated() {
+                XCTAssertEqual(url.lastPathComponent, String(format: "Sendeli-%03d.jpg", i + 1))
+                let file = selected[i]
+                try EvidenceFiles.verify(file, directory: store.evidenceDirectory)
+                let source = try InvoiceImageEncoder.Source(url)
+                XCTAssertEqual(source.width, 2560)
+                let bytes = try Data(contentsOf: url).count
+                XCTAssertLessThan(bytes, Int(file.bytes))
+                print("SEND-REPORT \(i + 1)/\(count) JPEG 3200x2000 \(file.bytes) -> \(source.width)x\(source.height) \(bytes) bytes")
+                let reference = root.appendingPathComponent("reference.jpg")
+                try InvoiceImageEncoder.shareJPEG(store.url(file), to: reference, position: 1, count: 1)
+                XCTAssertEqual(try Data(contentsOf: url), try Data(contentsOf: reference))
+            }
+        }
+        try FileManager.default.removeItem(at: store.url(order.evidence[1]))
+        let report = DeliveryReport(revision: 0, text: order.customer, evidenceIDs: order.evidence.map(\.id))
+        let incomplete = await store.outgoing(report, order: order)
+        XCTAssertNil(incomplete)
+        XCTAssertTrue(store.message?.contains("2/5") == true)
+    }
+
+    func testManualBackupRestoresOriginalPhotoAndOrder() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = DeliveryStore(root: root)
+        let data = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 23, height: 41)).image { context in
+            UIColor.green.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 23, height: 41))
+        }.pngData())
+        let input = root.appendingPathComponent("source.png")
+        try data.write(to: input)
+        let id = await store.create(DeliveryOrder(code: "QA", customer: "Mẫu", total: 123), image: input, signedAt: nil)
+        let orderID = try XCTUnwrap(id)
+        let output = await store.exportBackup()
+        let file = try XCTUnwrap(output)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let archive = try DeliveryBackup.prepare(file, staging: root.appendingPathComponent("verify"))
+        let restored = DeliveryStore(root: root.appendingPathComponent("restored"))
+        let ok = await restored.restore(archive)
+        XCTAssertTrue(ok)
+        let evidence = try XCTUnwrap(restored.order(orderID)?.evidence.first)
+        XCTAssertEqual(try Data(contentsOf: restored.url(evidence)), data)
+    }
+
     func testScheduledArchiveRestoresOnlySelectedParts() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

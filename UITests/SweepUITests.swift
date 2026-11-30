@@ -45,18 +45,20 @@ final class SweepUITests: XCTestCase {
         XCTAssertFalse(app.textFields["Kinh độ"].exists)
         XCTAssertTrue(app.buttons["Lấy vị trí hiện tại"].exists)
         close.tap()
-        let edit = app.buttons["Sửa Điểm giao thử"]
+        let edit = app.buttons["Tùy chọn Điểm giao thử"]
         edit.tap()
+        app.buttons["Chỉnh sửa vị trí"].tap()
         let link = "https://maps.app.goo.gl/test123"
         let field = app.textFields["place.link"]
         field.tap(); field.typeText(link + "\n")
         app.buttons["Lưu vị trí"].tap()
         XCTAssertTrue(edit.waitForExistence(timeout: 8))
         edit.tap()
+        app.buttons["Chỉnh sửa vị trí"].tap()
         XCTAssertEqual(field.value as? String, link)
         app.navigationBars.buttons["Đóng"].tap()
         app.tabBars.buttons["Cài đặt"].tap()
-        app.buttons["Sao lưu và khôi phục sổ / ảnh"].tap()
+        app.buttons["Sao lưu và khôi phục"].tap()
         app.buttons["Bỏ chọn tất cả"].tap()
         let export = app.buttons["Xuất bản sao lưu"]; XCTAssertFalse(export.isEnabled)
         app.buttons["backup.part.places"].tap()
@@ -595,6 +597,7 @@ final class SweepUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Tạo bản nén"].isEnabled)
         attach(app, name: "03-compress")
         app.tabBars.buttons["Cài đặt"].tap()
+        app.buttons["Quyền truy cập"].tap()
         XCTAssertTrue(app.staticTexts["500 ảnh gần nhất"].waitForExistence(timeout: 5))
         attach(app, name: "04-settings")
     }

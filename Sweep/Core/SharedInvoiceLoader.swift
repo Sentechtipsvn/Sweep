@@ -117,8 +117,10 @@ enum SharedInvoiceLoader {
         guard width.isFinite, height.isFinite, width > 0, height > 0, width <= 120_000_000 / height else {
             throw DeliveryError.invalid("Kích thước ảnh nguồn không hợp lệ hoặc vượt 120 megapixel.")
         }
-        let factor = min(1, CGFloat(IncomingInvoiceImage.maximumDimension) / max(width, height))
-        let size = CGSize(width: max(1, floor(width * factor)), height: max(1, floor(height * factor)))
+        if still.imageOrientation == .up, let data = still.pngData() {
+            return try IncomingInvoiceImage.copy(data: data)
+        }
+        let size = CGSize(width: width, height: height)
         let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.preferredRange = .standard
         let normalized = UIGraphicsImageRenderer(size: size, format: format).image { _ in still.draw(in: CGRect(origin: .zero, size: size)) }
         guard let data = normalized.pngData() else { throw DeliveryError.invalid("Chưa mã hóa được ảnh nguồn.") }

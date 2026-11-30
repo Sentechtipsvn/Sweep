@@ -351,7 +351,6 @@ struct OrderReportView: View {
     var didSend: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @AppStorage(OriginalPhotoPolicy.key) private var photoPolicy = OriginalPhotoPolicy.ask.rawValue
-    @State private var completedReport: DeliveryReport?
     @State private var needsSendConfirmation = false
     @State private var shareError: String?
     @State private var originals: [String: String] = [:]
@@ -472,10 +471,7 @@ struct OrderReportView: View {
         .sheet(item: $sharing, onDismiss: finishShare) { payload in
             DeliveryShareSheet(items: payload.caption.map { [$0 as Any] } ?? [], attachments: payload, completion: { activity, completed, error in
                 if let error { shareError = error.localizedDescription }
-                else if ReportShareResult.sentToZalo(activity: activity?.rawValue, completed: completed, failed: false) {
-                    if payload.images.count > 1 { needsSendConfirmation = true }
-                    else { completedReport = prepared }
-                } else if completed && !(activity?.rawValue.lowercased().hasPrefix("com.apple.") ?? false) {
+                else if ReportShareResult.requiresReceiptCheck(activity: activity?.rawValue, completed: completed, failed: false) {
                     needsSendConfirmation = true
                 }
                 sharing = nil
@@ -484,7 +480,6 @@ struct OrderReportView: View {
         .confirmationDialog("Xoá ảnh gốc đã gửi khỏi thư viện Ảnh?", isPresented: $askCleanup,
                             titleVisibility: .visible) {
             Button("Cho phép một lần", role: .destructive) { deleteOriginals() }
-            Button("Luôn cho phép", role: .destructive) { photoPolicy = OriginalPhotoPolicy.always.rawValue; deleteOriginals() }
             Button("Giữ ảnh", role: .cancel) { leaveReport() }
         } message: { Text("Bản chứng từ trong Sendeli vẫn được lưu. iOS có thể yêu cầu xác nhận xoá.") }
         .quickLookPreview($preview)
@@ -499,18 +494,14 @@ struct OrderReportView: View {
     }
     private func finishShare() {
         if let error = shareError { shareError = nil; store.message = error; return }
-        if needsSendConfirmation { needsSendConfirmation = false; confirm = true; return }
-        guard let report = completedReport else { return }
-        completedReport = nil
-        acknowledge(report)
+        if needsSendConfirmation { needsSendConfirmation = false; confirm = true }
     }
     private func acknowledge(_ report: DeliveryReport) {
         guard store.change({ try $0.acknowledgeReport(id, reportID: report.id) }), let order = store.order(id) else { return }
         let selected = Set(report.evidenceIDs)
         originals = ReportOriginals.candidates(order.activeEvidence.filter { selected.contains($0.id) })
         guard !originals.isEmpty, photoPolicy != OriginalPhotoPolicy.keep.rawValue else { leaveReport(); return }
-        if photoPolicy == OriginalPhotoPolicy.always.rawValue { deleteOriginals() }
-        else { askCleanup = true }
+        askCleanup = true
     }
     private func deleteOriginals() {
         let references = originals

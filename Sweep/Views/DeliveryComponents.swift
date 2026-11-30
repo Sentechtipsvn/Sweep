@@ -104,7 +104,7 @@ struct EvidencePicker: View {
         }
     }
     private var photoButton: some View {
-        PhotosPicker(selection: $selection, matching: .images, preferredItemEncoding: .compatible, photoLibrary: .shared()) {
+        PhotosPicker(selection: $selection, matching: .images, preferredItemEncoding: .current, photoLibrary: .shared()) {
             sourceLabel("Chọn ảnh", icon: "photo.on.rectangle")
         }.accessibilityIdentifier("evidence.photos")
     }
@@ -150,17 +150,8 @@ struct ReportAttachments: Identifiable {
 
     func configuration() -> UIActivityItemsConfiguration {
         let providers = images.map { image in
-            let provider = NSItemProvider()
+            let provider = NSItemProvider(contentsOf: image, contentType: .jpeg, openInPlace: false, coordinated: true, visibility: .all)
             provider.suggestedName = image.lastPathComponent
-            provider.registerFileRepresentation(forTypeIdentifier: UTType.jpeg.identifier, fileOptions: [], visibility: .all) { reply in
-                reply(image, false, nil)
-                return nil
-            }
-            provider.registerDataRepresentation(forTypeIdentifier: UTType.jpeg.identifier, visibility: .all) { reply in
-                do { reply(try Data(contentsOf: image, options: .mappedIfSafe), nil) }
-                catch { reply(nil, error) }
-                return nil
-            }
             return provider
         }
         let configuration = UIActivityItemsConfiguration(itemProviders: providers)
@@ -278,10 +269,10 @@ struct EditablePhoto: View {
     @EnvironmentObject private var store: DeliveryStore
     @State private var picker = false
     @State private var choice: PhotosPickerItem?
-    @State private var preview = false
+    @State private var preview: URL?
     @State private var removing = false
     var body: some View {
-        Button { preview = true } label: { EvidenceThumbnail(url: url, height: height) }
+        Button { preview = url } label: { EvidenceThumbnail(url: url, height: height) }
             .buttonStyle(.plain)
             .contextMenu {
                 if editable {
@@ -293,7 +284,7 @@ struct EditablePhoto: View {
                 Button("Xoá khỏi đơn", role: .destructive, action: remove)
                 Button("Giữ ảnh", role: .cancel) {}
             } message: { Text(title) }
-            .photosPicker(isPresented: $picker, selection: $choice, matching: .images, preferredItemEncoding: .compatible, photoLibrary: .shared())
+            .photosPicker(isPresented: $picker, selection: $choice, matching: .images, preferredItemEncoding: .current, photoLibrary: .shared())
             .onChange(of: choice) { _, item in
                 guard let item else { return }
                 Task {
@@ -305,13 +296,8 @@ struct EditablePhoto: View {
                     } catch { store.message = error.localizedDescription }
                 }
             }
-            .sheet(isPresented: $preview) {
-                NavigationStack {
-                    GeometryReader { geometry in EvidenceThumbnail(url: url, height: geometry.size.height) }
-                        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-                        .toolbar { CloseSheet { preview = false } }
-                }
-            }
+            .accessibilityLabel(title)
+            .quickLookPreview($preview)
     }
 }
 

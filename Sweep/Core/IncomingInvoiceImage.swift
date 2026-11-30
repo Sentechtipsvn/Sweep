@@ -2,12 +2,35 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Normalize incoming images to a small, metadata-free JPEG. Source is never modified.
+/// Own the provider's bytes before its read grant expires. Existing evidence containers
+/// support JPEG, PNG and HEIF. Other decodable formats use their full-size primary still.
 enum IncomingInvoiceImage {
-    static let maximumDimension = 3072
-
     static func copy(from source: URL, directory: URL = FileManager.default.temporaryDirectory) throws -> URL {
-        try InvoiceImageEncoder.compact(source, directory: directory)
+        let access = source.startAccessingSecurityScopedResource()
+        defer { if access { source.stopAccessingSecurityScopedResource() } }
+        let (_, bytes) = try EvidenceFiles.hash(source)
+        if let ext = try? EvidenceFiles.imageExtension(source) {
+            let result = directory.appendingPathComponent(UUID().uuidString + "." + ext)
+            do {
+                try FileManager.default.copyItem(at: source, to: result)
+                guard try result.resourceValues(forKeys: [.fileSizeKey]).fileSize == Int(bytes) else {
+                    throw DeliveryError.invalid("Bản sao ảnh chưa đủ dữ liệu.")
+                }
+                return result
+            } catch { try? FileManager.default.removeItem(at: result); throw error }
+        }
+        let info = try InvoiceImageEncoder.Source(source)
+        let pixels = try info.pixels(longEdge: max(info.width, info.height))
+        let result = directory.appendingPathComponent(UUID().uuidString + ".png")
+        do {
+            guard let writer = CGImageDestinationCreateWithURL(result as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+                throw DeliveryError.invalid("Không tạo được ảnh phiếu.")
+            }
+            CGImageDestinationAddImage(writer, pixels, nil)
+            guard CGImageDestinationFinalize(writer) else { throw DeliveryError.invalid("Không ghi được ảnh phiếu.") }
+            _ = try EvidenceFiles.hash(result)
+            return result
+        } catch { try? FileManager.default.removeItem(at: result); throw error }
     }
 
     static func copy(data: Data, directory: URL = FileManager.default.temporaryDirectory) throws -> URL {

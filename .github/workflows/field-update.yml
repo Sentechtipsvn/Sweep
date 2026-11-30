@@ -1,7 +1,7 @@
-name: Sendeli 0.9.3 field update
+name: Sendeli 0.9.4 field update
 on:
   push:
-    branches: ['release/sendeli-0.9.3']
+    branches: ['release/sendeli-0.9.4']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,11 +29,11 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee device-build.log
           python3 Tools/package_ipa.py --app build-device/Build/Products/Release-iphoneos/Sweep.app \
-            --output dist/Sendeli-0.9.3-build20.ipa
+            --output dist/Sendeli-0.9.4-build21.ipa
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Sendeli-0.9.3-build20
+          name: Sendeli-0.9.4-build21
           path: dist/
           retention-days: 30
       - name: Boot iPhone 11 simulator
@@ -82,7 +82,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Sendeli-build20-validation
+          name: Sendeli-build21-validation
           path: |
             device-build.log
             device-ui.log
@@ -98,7 +98,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Sendeli-0.9.3-build20
+          name: Sendeli-0.9.4-build21
           path: dist
       - name: Publish verified IPA
         env:
@@ -108,6 +108,6 @@ jobs:
         run: |
           set -eu
           sha256sum -c SHA256.txt
-          gh release create sendeli-0.9.3-build20 --target "$GITHUB_SHA" --title "Sendeli 0.9.3 (20)" \
-            --notes "Sửa điều hướng sau khi nhập phiếu, gửi nhiều ảnh báo cáo, sao lưu tự động theo mục lúc 18h và mở Nhóm Giao Hàng." \
-            Sendeli-0.9.3-build20.ipa SHA256.txt SIGNING-METADATA.json
+          gh release create sendeli-0.9.4-build21 --prerelease --target "$GITHUB_SHA" --title "Sendeli 0.9.4 (21) — thử nghiệm" \
+            --notes "Giữ ảnh phiếu đã nhập, xem và zoom ảnh gốc, chuẩn bị đủ JPEG theo thứ tự trước khi chia sẻ. Cài đặt và Vị trí dùng bố cục mới. Cần thử nhóm Zalo qua Wi-Fi và 4G trên iPhone." \
+            Sendeli-0.9.4-build21.ipa SHA256.txt SIGNING-METADATA.json

@@ -102,7 +102,7 @@ final class ShareViewController: UIViewController, PHPickerViewControllerDelegat
 
     @objc private func choosePhoto() {
         var config = PHPickerConfiguration(photoLibrary: .shared())
-        config.filter = .images; config.selectionLimit = 1; config.preferredAssetRepresentationMode = .compatible
+        config.filter = .images; config.selectionLimit = 1; config.preferredAssetRepresentationMode = .current
         let picker = PHPickerViewController(configuration: config); picker.delegate = self
         present(picker, animated: true)
     }

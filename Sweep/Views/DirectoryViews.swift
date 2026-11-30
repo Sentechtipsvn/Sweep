@@ -232,22 +232,57 @@ struct PlacesView: View {
     @EnvironmentObject private var store: DeliveryStore
     @State private var query = ""
     @State private var editing: DeliveryPlace?
+    @State private var pendingDelete: DeliveryPlace?
     var body: some View {
         List {
             ForEach((store.ledger.places ?? []).filter { query.isEmpty || ($0.customer + $0.address + $0.phone).localizedStandardContains(query) }) { place in
-                VStack(alignment: .leading, spacing: 10) {
-                    DirectoryHeading(title: place.customer, kind: place.kind) { editing = place }
+                VStack(alignment: .leading, spacing: 0) {
                     HStack {
-                        Text(place.address).font(.subheadline); Spacer(minLength: 4)
-                        Button { openPlaceDirections(place.destination) } label: { Image(systemName: "location.fill").frame(width: 44, height: 44) }.buttonStyle(.borderless).accessibilityLabel("Mở chỉ đường")
+                        Text(place.customer).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Text(place.kind).font(.caption).foregroundStyle(.secondary)
+                        Menu {
+                            Button("Chỉnh sửa vị trí", systemImage: "pencil") { editing = place }
+                            Button("Sao chép địa chỉ", systemImage: "doc.on.doc") { UIPasteboard.general.string = place.address }
+                            ShareLink(item: [place.customer, place.address, place.editableMapLink].filter { !$0.isEmpty }.joined(separator: "\n")) {
+                                Label("Chia sẻ vị trí", systemImage: "square.and.arrow.up")
+                            }
+                            Button("Xóa vị trí", systemImage: "trash", role: .destructive) { pendingDelete = place }
+                        } label: { placeIcon("ellipsis", circle: false) }
+                        .accessibilityLabel("Tùy chọn " + place.customer)
                     }
-                    if !place.phone.isEmpty { HStack { Text(place.phone).font(.subheadline).textSelection(.enabled); Spacer(minLength: 4); SweepCallButton(phone: place.phone) } }
-                }.padding(.vertical, 2)
+                    HStack {
+                        Text(place.address).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Button { openPlaceDirections(place.destination) } label: { placeIcon("location.fill") }
+                            .accessibilityLabel("Mở chỉ đường")
+                    }
+                    if !place.phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        HStack {
+                            Text(place.phone).font(.subheadline).textSelection(.enabled)
+                            Spacer(minLength: 4)
+                            if let call = URL(string: "tel:" + place.phone.filter { $0.isNumber || $0 == "+" }) {
+                                Link(destination: call) { placeIcon("phone.fill") }
+                                    .accessibilityLabel("Gọi " + place.phone).accessibilityIdentifier("contact.call")
+                            }
+                        }
+                    }
+                }.buttonStyle(.borderless).padding(.vertical, 2)
             }
             if (store.ledger.places ?? []).isEmpty { Text("Chưa lưu vị trí.").foregroundStyle(.secondary) }
         }.sendeliNavigationTitle("Vị trí").searchable(text: $query, prompt: "Khách, chành, địa chỉ")
             .toolbar { NavigationLink { PlaceEditor() } label: { Image(systemName: "plus") }.accessibilityLabel("Thêm vị trí") }
+            .alert("Xóa vị trí đã lưu?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { place in
+                Button("Xóa vị trí", role: .destructive) { _ = store.change { $0.places?.removeAll { $0.id == place.id } } }
+                Button("Hủy", role: .cancel) {}
+            } message: { place in Text("Chỉ xóa vị trí của \(place.customer) trong danh sách. Các đơn liên quan vẫn được giữ.") }
             .sheet(item: $editing) { place in NavigationStack { PlaceEditor(place: place) } }
+    }
+    private func placeIcon(_ symbol: String, circle: Bool = true) -> some View {
+        Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.blue)
+            .frame(width: 34, height: 34)
+            .background { if circle { Circle().fill(.thinMaterial).overlay(Circle().strokeBorder(.quaternary, lineWidth: 1)) } }
+            .frame(width: 44, height: 44).contentShape(Rectangle())
     }
 }
 @MainActor

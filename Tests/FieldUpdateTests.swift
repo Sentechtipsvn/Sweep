@@ -26,14 +26,14 @@ final class FieldUpdateTests: XCTestCase {
         XCTAssertEqual(ledger.orders.first?.reversals.count, 1)
         XCTAssertEqual(ledger.orders.first?.voidReason, "Nhập nhầm đơn")
     }
-    func testOnlyCompletedZaloActivityQualifiesForCleanup() {
+    func testExternalActivityCompletionPromptsForReceiptConfirmation() {
         let zalo = "vn.com.vng.zingalo.Share"
-        XCTAssertTrue(ReportShareResult.sentToZalo(activity: zalo, completed: true, failed: false))
-        for target in [nil, "com.apple.UIKit.activity.CopyToPasteboard", "vn.com.vng.zingalo-other.share"] as [String?] {
-            XCTAssertFalse(ReportShareResult.sentToZalo(activity: target, completed: true, failed: false))
+        XCTAssertTrue(ReportShareResult.requiresReceiptCheck(activity: zalo, completed: true, failed: false))
+        for target in [nil, "com.apple.UIKit.activity.CopyToPasteboard", ""] as [String?] {
+            XCTAssertFalse(ReportShareResult.requiresReceiptCheck(activity: target, completed: true, failed: false))
         }
-        XCTAssertFalse(ReportShareResult.sentToZalo(activity: zalo, completed: false, failed: false))
-        XCTAssertFalse(ReportShareResult.sentToZalo(activity: zalo, completed: true, failed: true))
+        XCTAssertFalse(ReportShareResult.requiresReceiptCheck(activity: zalo, completed: false, failed: false))
+        XCTAssertFalse(ReportShareResult.requiresReceiptCheck(activity: zalo, completed: true, failed: true))
     }
     func testSavedMapLinksRoundTripAndOldCoordinatesRemainUsable() throws {
         let original = DeliveryPlace(customer: "Tiệm", phone: "", address: "Đường A", kind: "Khách hàng", latitude: 10.75, longitude: 106.66)
