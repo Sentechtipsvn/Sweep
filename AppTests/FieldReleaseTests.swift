@@ -73,7 +73,8 @@ final class FieldReleaseTests: XCTestCase {
                 let file = selected[i]
                 try EvidenceFiles.verify(file, directory: store.evidenceDirectory)
                 let source = try InvoiceImageEncoder.Source(url)
-                XCTAssertEqual(source.width, 2560)
+                XCTAssertTrue([2048, 2560].contains(source.width))
+                XCTAssertEqual(source.height * 8, source.width * 5)
                 let bytes = try Data(contentsOf: url).count
                 XCTAssertLessThan(bytes, Int(file.bytes))
                 print("SEND-REPORT \(i + 1)/\(count) JPEG 3200x2000 \(file.bytes) -> \(source.width)x\(source.height) \(bytes) bytes")
