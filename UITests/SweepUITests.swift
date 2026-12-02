@@ -800,12 +800,17 @@ final class SweepUITests: XCTestCase {
     }
 
     private func dismissActivity(in app: XCUIApplication) {
-        let close = app.buttons["Close"]
-        if close.waitForExistence(timeout: 8), close.isHittable { close.tap(); return }
-        let localized = app.buttons["Đóng"]
-        if localized.exists && localized.isHittable { localized.tap(); return }
-        // The system activity sheet also supports the standard modal dismissal gesture.
-        app.swipeDown()
+        let close = app.buttons["header.closeButton"].firstMatch
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            close.exists && close.isHittable
+        }, object: nil)
+        guard XCTWaiter.wait(for: [ready], timeout: 50) == .completed else {
+            XCTFail("The system share sheet did not present a usable close button.")
+            return
+        }
+        close.tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !close.exists }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 20), .completed)
     }
 
     private func assertRow(_ id: String, contains text: String, in app: XCUIApplication) {
