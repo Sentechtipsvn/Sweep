@@ -385,7 +385,10 @@ struct OrderReportView: View {
                 ForEach(order.requiredReportRoles.filter { role in !order.activeEvidence.contains { $0.role == role } }, id: \.self) { role in
                     Section(role.rawValue) { EvidencePicker(title: "Bổ sung ảnh") { url, asset in await store.attach(url, role: role, to: id, asset: asset) } }
                 }
-                Section("Ảnh gửi · \(selectedIDs.count)") {
+                Section("Ảnh gửi · \(selectedIDs.count)/\(DeliveryReport.maxImages)") {
+                    if selectedIDs.count > DeliveryReport.maxImages {
+                        Text("Bỏ bớt ảnh để gửi tối đa \(DeliveryReport.maxImages) ảnh mỗi lần.").foregroundStyle(.orange)
+                    }
                     ForEach(selectedIDs, id: \.self) { fileID in
                         if let file = order.orderedEvidence.first(where: { $0.id == fileID }) {
                             HStack(spacing: 12) {
@@ -403,11 +406,11 @@ struct OrderReportView: View {
                     Button { choosingImages = true } label: { Label("Chọn ảnh gửi", systemImage: "plus") }.accessibilityIdentifier("report.chooseImages")
                     Button("Chia sẻ vào nhóm") { startShare(includeText: true) }
                         .buttonStyle(SweepPill())
-                        .disabled(order.settlement == nil || store.busy).accessibilityIdentifier("report.share")
+                        .disabled(order.settlement == nil || store.busy || selectedIDs.count > DeliveryReport.maxImages).accessibilityIdentifier("report.share")
                     if !selectedIDs.isEmpty {
                         Text("Khi chia sẻ vào nhóm, Sendeli sao chép lời báo cáo để Sếp có thể dán nếu Zalo chỉ nhận ảnh.").font(.caption).foregroundStyle(.secondary)
                     }
-                    Button("Chỉ gửi ảnh") { startShare(includeText: false) }.disabled(selectedIDs.isEmpty || store.busy)
+                    Button("Chỉ gửi ảnh") { startShare(includeText: false) }.disabled(selectedIDs.isEmpty || store.busy || selectedIDs.count > DeliveryReport.maxImages)
                 }
                 if let prepared, prepared.text == text,
                    (prepared.contentKey.map { $0 == order.reportContentKey } ?? (prepared.revision == order.revision)),
@@ -442,25 +445,36 @@ struct OrderReportView: View {
         .onChange(of: text) { _, _ in copied = false; draftSaved = false }
         .onChange(of: store.order(id)?.shareText()) { _, caption in if let caption { text = caption; prepared = nil } }
         .onChange(of: store.order(id)?.orderedEvidence.map(\.id)) { previous, ids in
-            let valid = Set(ids ?? []), old = Set(previous ?? []); selectedIDs.removeAll { !valid.contains($0) }; if let order = store.order(id) { for added in order.defaultShareEvidenceIDs where !old.contains(added) && !selectedIDs.contains(added) { selectedIDs.append(added) } }; prepared = nil
+            let valid = Set(ids ?? []), old = Set(previous ?? [])
+            selectedIDs.removeAll { !valid.contains($0) }
+            if let order = store.order(id) {
+                for added in order.defaultShareEvidenceIDs where !old.contains(added) && !selectedIDs.contains(added) {
+                    guard selectedIDs.count < DeliveryReport.maxImages else { break }
+                    selectedIDs.append(added)
+                }
+            }
+            prepared = nil
         }
         .sheet(isPresented: $choosingImages) {
             NavigationStack {
                 List {
                     if let order = store.order(id) {
+                        Text("Đã chọn \(selectedIDs.count) ảnh · tối đa \(DeliveryReport.maxImages)")
                         ForEach(order.shareableEvidence) { file in
                             HStack {
                                 OrderPhoto(order: order, file: file, height: 75).frame(width: 100)
                                 Button {
                                     if selectedIDs.contains(file.id) { selectedIDs.removeAll { $0 == file.id } }
-                                    else { selectedIDs.append(file.id) }
+                                    else if selectedIDs.count < DeliveryReport.maxImages { selectedIDs.append(file.id) }
                                 } label: {
                                     HStack {
                                         Text(file.role.rawValue)
                                         Spacer()
                                         Image(systemName: selectedIDs.contains(file.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(.green)
                                     }
-                                }.buttonStyle(.borderless).accessibilityIdentifier("report.select.\(file.role.rawValue)")
+                                }.buttonStyle(.borderless)
+                                .disabled(!selectedIDs.contains(file.id) && selectedIDs.count >= DeliveryReport.maxImages)
+                                .accessibilityIdentifier("report.select.\(file.role.rawValue)")
                             }
                         }
                     }
@@ -517,10 +531,10 @@ struct OrderReportView: View {
     private func startShare(includeText: Bool) {
         Task {
             guard store.change({ try $0.saveReportDraft(id, text: text, evidenceIDs: selectedIDs) }),
-                  let (report, urls) = await store.prepareReport(id, text: text, evidenceIDs: selectedIDs) else { return }
+                  let (report, images) = await store.prepareReport(id, text: text, evidenceIDs: selectedIDs) else { return }
             prepared = report
-            if includeText, !urls.isEmpty { UIPasteboard.general.string = report.text }
-            sharing = ReportAttachments(images: urls, caption: includeText ? report.text : nil)
+            if includeText, !images.isEmpty { UIPasteboard.general.string = report.text }
+            sharing = ReportAttachments(images: images, caption: includeText ? report.text : nil)
         }
     }
 }

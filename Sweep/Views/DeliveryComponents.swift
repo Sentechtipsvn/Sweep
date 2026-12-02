@@ -145,13 +145,17 @@ private struct EvidenceCamera: UIViewControllerRepresentable {
 struct DeliveryShare: Identifiable { let id = UUID(); let items: [Any] }
 struct ReportAttachments: Identifiable {
     let id = UUID()
-    let images: [URL]
+    let images: [Data]
     let caption: String?
 
     func configuration() -> UIActivityItemsConfiguration {
-        let providers = images.map { image in
-            let provider = NSItemProvider(contentsOf: image, contentType: .jpeg, openInPlace: false, coordinated: true, visibility: .all)
-            provider.suggestedName = image.lastPathComponent
+        let providers = images.enumerated().map { index, jpeg in
+            let provider = NSItemProvider()
+            provider.suggestedName = String(format: "Sendeli-%03d.jpg", index + 1)
+            provider.registerDataRepresentation(forTypeIdentifier: UTType.jpeg.identifier, visibility: .all) { complete in
+                complete(jpeg, nil)
+                return nil
+            }
             return provider
         }
         let configuration = UIActivityItemsConfiguration(itemProviders: providers)

@@ -107,7 +107,7 @@ final class IncomingInvoiceImageTests: XCTestCase {
             let original = try encoded(type)
             let input = try IncomingInvoiceImage.copy(data: original, directory: dir)
             let output = dir.appendingPathComponent(type.identifier + ".jpg")
-            try InvoiceImageEncoder.shareJPEG(input, to: output, position: 1, count: 1)
+            try InvoiceImageEncoder.shareJPEG(input, position: 1, count: 1).write(to: output)
             XCTAssertEqual(try Data(contentsOf: input), original)
             try assertSanitized(output)
             let source = try InvoiceImageEncoder.Source(input)

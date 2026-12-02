@@ -46,7 +46,7 @@ enum InvoiceImageEncoder {
 
     private static let targetBytes = 1_000_000
 
-    static func shareJPEG(_ url: URL, to destination: URL, position: Int, count: Int) throws {
+    static func shareJPEG(_ url: URL, position: Int, count: Int) throws -> Data {
         let source = try Source(url)
         let originalSize = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         let data: Data
@@ -57,16 +57,24 @@ enum InvoiceImageEncoder {
         } else {
             data = try adaptiveJPEG(source)
         }
-        try data.write(to: destination, options: .atomic)
-        guard try EvidenceFiles.imageExtension(destination) == "jpg",
-              let actual = try destination.resourceValues(forKeys: [.fileSizeKey]).fileSize, actual == data.count else {
+        guard let output = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetType(output) as String? == UTType.jpeg.identifier,
+              CGImageSourceGetStatusAtIndex(output, 0) == .statusComplete,
+              CGImageSourceCreateThumbnailAtIndex(output, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: 32
+              ] as CFDictionary) != nil else {
             throw DeliveryError.invalid("Không kiểm tra được tệp JPEG chia sẻ.")
         }
         #if DEBUG
-        let output = try Source(destination)
+        let props = CGImageSourceCopyPropertiesAtIndex(output, 0, nil) as? [CFString: Any]
+        let width = props?[kCGImagePropertyPixelWidth] as? Int ?? 0
+        let height = props?[kCGImagePropertyPixelHeight] as? Int ?? 0
+        let actual = data.count
         let reduction = (1 - Double(actual) / Double(max(originalSize, 1))) * 100
-        Logger(subsystem: "com.sentechtipsvn.sweep", category: "ReportImages").debug("image=\(position)/\(count) type=\(source.type, privacy: .public) px=\(source.width)x\(source.height) bytes=\(originalSize) -> JPEG px=\(output.width)x\(output.height) bytes=\(actual) saved_pct=\(reduction)")
+        Logger(subsystem: "com.sentechtipsvn.sweep", category: "ReportImages").debug("image=\(position)/\(count) type=\(source.type, privacy: .public) px=\(source.width)x\(source.height) bytes=\(originalSize) -> JPEG px=\(width)x\(height) bytes=\(actual) saved_pct=\(reduction)")
         #endif
+        return data
     }
 
     /// ImageIO copies JPEG scan data without recompression. Replace source metadata

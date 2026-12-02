@@ -27,6 +27,26 @@ final class ReleaseReadinessTests: XCTestCase {
         XCTAssertEqual(repeated.id, report.id); XCTAssertEqual(ledger.orders[0].reports.count, 1)
     }
 
+    func testFourImageLimitRetainsRequiredRolesAndLegacyDraft() throws {
+        var ledger = try transferredOrder()
+        let extra = [file(.invoice), file(.invoice), file(.invoice)]
+        ledger.orders[0].evidence.append(contentsOf: extra)
+        let order = ledger.orders[0]
+        let five = order.shareableEvidence.map(\.id)
+        let four = order.defaultShareEvidenceIDs
+        XCTAssertEqual(five.count, 5)
+        XCTAssertEqual(four.count, 4)
+        XCTAssertEqual(four.last, order.evidence.first { $0.role == .transfer }?.id)
+        try ledger.saveReportDraft(order.id, text: order.shareText(), evidenceIDs: five)
+        XCTAssertThrowsError(try ledger.prepareReport(order.id, text: order.shareText(), evidenceIDs: five))
+        XCTAssertEqual(ledger.orders[0].reportComposition.evidenceIDs, five)
+        XCTAssertTrue(ledger.orders[0].reports.isEmpty)
+        let reordered = Array(four.reversed())
+        let report = try ledger.prepareReport(order.id, text: order.shareText(), evidenceIDs: reordered)
+        XCTAssertEqual(report.evidenceIDs, reordered)
+        XCTAssertEqual(ledger.orders[0].activeEvidence.count, 5)
+    }
+
     func testChangedDraftCannotAcknowledgeOldSharedContent() throws {
         var ledger = try transferredOrder(); let id = ledger.orders[0].id
         let original = ledger.orders[0].reportComposition

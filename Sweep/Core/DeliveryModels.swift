@@ -115,6 +115,14 @@ struct CustomerTransferConfirmation: Codable, Identifiable, Equatable {
     var at = Date()
 }
 struct DeliveryReport: Codable, Identifiable, Equatable {
+    static let maxImages = 4
+
+    static func validateImageCount(_ count: Int) throws {
+        guard count <= maxImages else {
+            throw DeliveryError.invalid("Mỗi lần gửi tối đa \(maxImages) ảnh. Bỏ bớt ảnh trong lần gửi này.")
+        }
+    }
+
     var id = UUID()
     var revision: Int
     var text: String
@@ -272,7 +280,15 @@ struct DeliveryOrder: Codable, Identifiable, Equatable {
     var shareableEvidence: [DeliveryEvidence] { orderedEvidence.filter { allowedReportRoles.contains($0.role) } }
     var defaultShareEvidenceIDs: [UUID] {
         let roles: Set<EvidenceRole> = settlement?.route != nil ? allowedReportRoles : (bank > 0 ? [.invoice, .transfer] : [.invoice, .signature])
-        return orderedEvidence.filter { roles.contains($0.role) }.map(\.id)
+        let candidates = orderedEvidence.filter { roles.contains($0.role) }
+        guard candidates.count > DeliveryReport.maxImages else { return candidates.map(\.id) }
+        // Reserve a place for each required role before filling the batch in display order.
+        var chosen = Set(requiredReportRoles.compactMap { role in candidates.first { $0.role == role }?.id })
+        for file in candidates {
+            if chosen.count >= DeliveryReport.maxImages { break }
+            chosen.insert(file.id)
+        }
+        return candidates.filter { chosen.contains($0.id) }.map(\.id)
     }
     func shareText() -> String {
         if settlement?.route == .freight { return "\(displayCustomer) · Đã giao chành · \(code)" }
@@ -417,6 +433,7 @@ struct DeliveryLedger: Codable, Equatable {
         if orders[i].settlement?.route == .cashFull { throw DeliveryError.invalid("Thu đủ tiền mặt không cần gửi ảnh báo cáo.") }
         let allowed = Set(orders[i].shareableEvidence.map(\.id))
         let evidence = evidenceIDs ?? orders[i].shareableEvidence.map(\.id)
+        try DeliveryReport.validateImageCount(evidence.count)
         guard Set(evidence).count == evidence.count, Set(evidence).isSubset(of: allowed) else { throw DeliveryError.invalid("Ảnh chọn gửi không còn trong hồ sơ. Chọn lại ảnh.") }
         if orders[i].settlement?.route != nil {
             let selectedRoles = Set(orders[i].activeEvidence.filter { evidence.contains($0.id) }.map(\.role))

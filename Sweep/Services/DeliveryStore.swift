@@ -61,36 +61,26 @@ final class DeliveryStore: ObservableObject {
     }
     var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
     var shareCache: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("DeliveryShares", isDirectory: true) }
-    nonisolated static func prepareImages(_ report: DeliveryReport, order: DeliveryOrder, evidence dir: URL, cache: URL) throws -> [URL] {
-        guard !report.evidenceIDs.isEmpty else { return [] }
-        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
-        pruneShareBatches(in: cache)
-        let batch = cache.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: batch, withIntermediateDirectories: false)
-        do {
-            return try report.evidenceIDs.enumerated().map { index, id in
+    nonisolated static func prepareImages(_ report: DeliveryReport, order: DeliveryOrder, evidence dir: URL) throws -> [Data] {
+        let count = report.evidenceIDs.count
+        try DeliveryReport.validateImageCount(count)
+        return try report.evidenceIDs.enumerated().map { index, id in
+            do {
                 guard let file = order.activeEvidence.first(where: { $0.id == id }) else {
-                    throw DeliveryError.invalid("Thiếu ảnh trong bộ đã chọn. Mở lại báo cáo để kiểm tra.")
+                    throw DeliveryError.invalid("Ảnh không còn trong hồ sơ.")
                 }
                 return try autoreleasepool {
-                    let named = batch.appendingPathComponent(String(format: "Sendeli-%03d.jpg", index + 1))
-                    do {
-                        try EvidenceFiles.verify(file, directory: dir)
-                        try InvoiceImageEncoder.shareJPEG(dir.appendingPathComponent(file.filename), to: named,
-                                                        position: index + 1, count: report.evidenceIDs.count)
-                        return named
-                    } catch {
-                        throw DeliveryError.invalid("Chưa chuẩn bị được ảnh \(index + 1)/\(report.evidenceIDs.count). \(error.localizedDescription) Kiểm tra ảnh và bấm chia sẻ để thử lại.")
-                    }
+                    try EvidenceFiles.verify(file, directory: dir)
+                    return try InvoiceImageEncoder.shareJPEG(dir.appendingPathComponent(file.filename),
+                                                           position: index + 1, count: count)
                 }
+            } catch {
+                throw DeliveryError.invalid("Chưa chuẩn bị được ảnh \(index + 1)/\(count). \(error.localizedDescription) Kiểm tra ảnh và thử lại.")
             }
-        } catch {
-            try? FileManager.default.removeItem(at: batch)
-            throw error
         }
     }
 
-    // Receivers can load files after dismissing the share sheet. Only prune old, owned batches.
+    // Older app versions left temporary report files here for share extensions.
     nonisolated private static func pruneShareBatches(in directory: URL) {
         let fm = FileManager.default
         let cutoff = Date().addingTimeInterval(-7 * 24 * 60 * 60)
@@ -183,22 +173,19 @@ final class DeliveryStore: ObservableObject {
             if let file { try? FileManager.default.removeItem(at: url(file)) }; message = error.localizedDescription
         }
     }
-    func prepareReport(_ id: UUID, text: String, evidenceIDs: [UUID]? = nil) async -> (DeliveryReport, [URL])? {
+    func prepareReport(_ id: UUID, text: String, evidenceIDs: [UUID]? = nil) async -> (DeliveryReport, [Data])? {
         guard !busy, !blocked, let database, let order = order(id) else { return nil }
         busy = true; defer { busy = false }
         do {
             var next = ledger
             let report = try next.prepareReport(id, text: text, evidenceIDs: evidenceIDs)
-            let directory = evidenceDirectory, cache = shareCache
-            let urls = try await Task.detached(priority: .userInitiated) {
-                try Self.prepareImages(report, order: order, evidence: directory, cache: cache)
+            let directory = evidenceDirectory
+            let images = try await Task.detached(priority: .userInitiated) {
+                try Self.prepareImages(report, order: order, evidence: directory)
             }.value
-            do { try database.save(next) } catch {
-                if let batch = urls.first?.deletingLastPathComponent() { try? FileManager.default.removeItem(at: batch) }
-                throw error
-            }
+            try database.save(next)
             ledger = next
-            return (report, urls)
+            return (report, images)
         } catch { message = error.localizedDescription; return nil }
     }
     func exportBackup(parts: Set<BackupPart> = BackupPart.all) async -> URL? {
