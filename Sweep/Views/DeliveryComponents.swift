@@ -143,14 +143,8 @@ private struct EvidenceCamera: UIViewControllerRepresentable {
 }
 
 struct DeliveryShare: Identifiable { let id = UUID(); let items: [Any] }
-struct ReportAttachments: Identifiable {
-    let id = UUID()
-    struct Photo {
-        let image: UIImage
-        let jpeg: Data
-    }
-
-    let images: [Photo]
+struct ReportAttachments {
+    let images: [UIImage]
     let caption: String?
 
     init(jpegs: [Data], caption: String?) throws {
@@ -159,7 +153,7 @@ struct ReportAttachments: Identifiable {
             guard let image = UIImage(data: data), image.cgImage != nil else {
                 throw DeliveryError.invalid("Không mở được ảnh \(index + 1)/\(jpegs.count) để gửi.")
             }
-            return Photo(image: image, jpeg: data)
+            return image
         }
         self.caption = caption
     }
@@ -178,43 +172,56 @@ struct ReportAttachments: Identifiable {
         }
     }
 
-    func configuration() -> UIActivityItemsConfiguration {
-        let providers = images.enumerated().map { index, photo in
-            // Use UIKit's image writer so older extensions can ask for a UIImage,
-            // as well as loading serialized image data or a temporary file.
-            let provider = NSItemProvider(object: photo.image)
-            if !provider.hasItemConformingToTypeIdentifier(UTType.jpeg.identifier) {
-                provider.registerDataRepresentation(forTypeIdentifier: UTType.jpeg.identifier, visibility: .all) { complete in
-                    complete(photo.jpeg, nil)
-                    return nil
-                }
-            }
-            provider.preferredPresentationStyle = .inline
-            provider.suggestedName = "Sendeli-\(id.uuidString)-\(index + 1)"
-            return provider
-        }
-        let configuration = UIActivityItemsConfiguration(itemProviders: providers)
-        configuration.metadataProvider = { key in key == .messageBody ? caption : nil }
-        return configuration
+    // Supply homogeneous image items so UIKit can vend each image to the chosen extension.
+    // A text-only report is still supported. With images, the composer copies the caption.
+    var activityItems: [Any] {
+        if images.isEmpty { return caption.map { [$0] } ?? [] }
+        return images
     }
 }
-struct DeliveryShareSheet: UIViewControllerRepresentable {
-    var items: [Any] = []
-    var attachments: ReportAttachments? = nil
-    @Environment(\.dismiss) private var dismiss
-    var completion: ((UIActivity.ActivityType?, Bool, Error?) -> Void)? = nil
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller: UIActivityViewController
-        if let attachments, !attachments.images.isEmpty {
-            controller = UIActivityViewController(activityItemsConfiguration: attachments.configuration())
-        } else {
-            controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+
+@MainActor
+final class ReportSharePresenter: ObservableObject {
+    weak var anchor: UIViewController?
+
+    func present(_ payload: ReportAttachments,
+                 completion: @escaping (UIActivity.ActivityType?, Bool, Error?) -> Void) throws {
+        guard let anchor, let source = anchor.viewIfLoaded, source.window != nil,
+              let host = anchor.parent, host.presentedViewController == nil,
+              !host.isBeingDismissed, !payload.activityItems.isEmpty else {
+            throw DeliveryError.invalid("Chưa mở được bảng chia sẻ. Mở lại báo cáo và thử lại.")
         }
-        controller.completionWithItemsHandler = { activity, completed, _, error in
-            DispatchQueue.main.async {
-                if let completion { completion(activity, completed, error) }
-                else { dismiss() }
-            }
+        let sheet = UIActivityViewController(activityItems: payload.activityItems, applicationActivities: nil)
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = source
+            popover.sourceRect = CGRect(x: source.bounds.midX, y: source.bounds.midY, width: 1, height: 1)
+            popover.permittedArrowDirections = []
+        }
+        sheet.completionWithItemsHandler = { activity, completed, _, error in
+            DispatchQueue.main.async { completion(activity, completed, error) }
+        }
+        host.present(sheet, animated: true)
+    }
+}
+
+struct ReportShareAnchor: UIViewControllerRepresentable {
+    let presenter: ReportSharePresenter
+    func makeUIViewController(context: Context) -> UIViewController {
+        let controller = UIViewController()
+        controller.view.isUserInteractionEnabled = false
+        presenter.anchor = controller
+        return controller
+    }
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
+}
+
+struct DeliveryShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    @Environment(\.dismiss) private var dismiss
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in
+            DispatchQueue.main.async { dismiss() }
         }
         return controller
     }

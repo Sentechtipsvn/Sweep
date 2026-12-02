@@ -494,6 +494,36 @@ final class SweepUITests: XCTestCase {
         app.launch(); app.tabBars.buttons["Công cụ"].tap(); app.buttons["tool.payroll"].tap()
         XCTAssertTrue(today.waitForExistence(timeout: 10)); XCTAssertTrue(today.label.contains("Đi làm"))
     }
+    func testReportFromPaymentSheetOpensFilesDestination() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--delivery-ui-testing", "--reset-delivery", "--seed-delivery", "--qr-ui-testing"]
+        app.launch()
+        app.buttons["filter.Đã giao"].tap()
+        let order = app.buttons["order.TEST-001"]
+        XCTAssertTrue(order.waitForExistence(timeout: 20)); order.tap()
+        let bank = app.buttons["method.Chuyển khoản"]
+        reveal(bank, in: app); tapPillBackground(bank)
+        let proof = app.buttons["Tiếp tục gửi chứng từ"]
+        XCTAssertTrue(proof.waitForExistence(timeout: 12)); tapPillBackground(proof)
+        let report = app.buttons["flow.report"]
+        reveal(report, in: app); report.tap()
+        let share = app.buttons["report.share"]
+        reveal(share, in: app); share.tap()
+        let close = app.buttons["header.closeButton"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 50))
+        let files = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Save to Files", "Lưu vào Tệp"])).firstMatch
+        for _ in 0..<4 where !files.isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.90))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.33)))
+        }
+        XCTAssertTrue(files.isHittable); files.tap()
+        let save = app.buttons.matching(NSPredicate(format: "label IN %@", ["Save", "Lưu"])).firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(save.isHittable)
+        attach(app, name: "report-presented-files-destination")
+    }
+
     func testReportImageSelectionAndCompactTransferCaption() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -45,8 +45,8 @@ struct DeliveryFlowView: View {
                                 Text(order.displayCustomer).font(.subheadline.weight(.semibold))
                                 Text(order.shareText())
                             }
-                            ForEach(order.requiredReportRoles, id: \.self) { role in
-                                SweepCard(title: role.rawValue) {
+                            ForEach(order.settlement?.route == .transferLater ? [.signature, .transfer] : order.requiredReportRoles, id: \.self) { role in
+                                SweepCard(title: order.requiredReportRoles.contains(role) ? role.rawValue : role.rawValue + " (tuỳ chọn)") {
                                     ForEach(order.activeEvidence.filter { $0.role == role }) { file in OrderPhoto(order: order, file: file, height: 150) }
                                     EvidencePicker(title: role == .invoice ? "Phiếu có số tiền" : role.rawValue) { url, asset in await store.attach(url, role: role, to: id, asset: asset) }
                                 }

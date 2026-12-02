@@ -1,5 +1,6 @@
 import SwiftUI
 import QuickLook
+import Photos
 
 struct OrderDetailView: View {
     let id: UUID
@@ -351,8 +352,8 @@ struct OrderReportView: View {
     var didSend: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @AppStorage(OriginalPhotoPolicy.key) private var photoPolicy = OriginalPhotoPolicy.ask.rawValue
-    @State private var needsSendConfirmation = false
-    @State private var shareError: String?
+    @StateObject private var presenter = ReportSharePresenter()
+    @State private var savingReportPhotos = false
     @State private var originals: [String: String] = [:]
     @State private var askCleanup = false
     @EnvironmentObject private var store: DeliveryStore
@@ -362,7 +363,6 @@ struct OrderReportView: View {
     @State private var selectedIDs: [UUID] = []
     @State private var initialized = false
     @State private var prepared: DeliveryReport?
-    @State private var sharing: ReportAttachments?
     @State private var confirm = false
     @State private var copied = false
     @State private var preview: URL?
@@ -408,9 +408,13 @@ struct OrderReportView: View {
                         .buttonStyle(SweepPill())
                         .disabled(order.settlement == nil || store.busy || selectedIDs.count > DeliveryReport.maxImages).accessibilityIdentifier("report.share")
                     if !selectedIDs.isEmpty {
-                        Text("Khi chia sẻ vào nhóm, Sendeli sao chép lời báo cáo để Sếp có thể dán nếu Zalo chỉ nhận ảnh.").font(.caption).foregroundStyle(.secondary)
+                        Text("Sendeli sao chép lời báo cáo khi chia sẻ vào nhóm. Sếp có thể dán lời này trong Zalo.").font(.caption).foregroundStyle(.secondary)
                     }
                     Button("Chỉ gửi ảnh") { startShare(includeText: false) }.disabled(selectedIDs.isEmpty || store.busy || selectedIDs.count > DeliveryReport.maxImages)
+                    if !selectedIDs.isEmpty {
+                        Button("Lưu ảnh để gửi từ Zalo") { saveReportPhotos() }
+                            .disabled(savingReportPhotos || store.busy || selectedIDs.count > DeliveryReport.maxImages)
+                    }
                 }
                 if let prepared, prepared.text == text,
                    (prepared.contentKey.map { $0 == order.reportContentKey } ?? (prepared.revision == order.revision)),
@@ -494,15 +498,7 @@ struct OrderReportView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Xong") { choosingImages = false }.accessibilityIdentifier("report.imagesDone") } }
             }
         }
-        .sheet(item: $sharing, onDismiss: finishShare) { payload in
-            DeliveryShareSheet(items: payload.caption.map { [$0 as Any] } ?? [], attachments: payload, completion: { activity, completed, error in
-                if let error { shareError = error.localizedDescription }
-                else if ReportShareResult.requiresReceiptCheck(activity: activity?.rawValue, completed: completed, failed: false) {
-                    needsSendConfirmation = true
-                }
-                sharing = nil
-            })
-        }
+        .background(ReportShareAnchor(presenter: presenter).allowsHitTesting(false))
         .confirmationDialog("Xoá ảnh gốc đã gửi khỏi thư viện Ảnh?", isPresented: $askCleanup,
                             titleVisibility: .visible) {
             Button("Cho phép một lần", role: .destructive) { deleteOriginals() }
@@ -517,10 +513,6 @@ struct OrderReportView: View {
     private func saveDraft() {
         guard initialized, !store.busy, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         _ = store.change { try $0.saveReportDraft(id, text: text, evidenceIDs: selectedIDs) }
-    }
-    private func finishShare() {
-        if let error = shareError { shareError = nil; store.message = error; return }
-        if needsSendConfirmation { needsSendConfirmation = false; confirm = true }
     }
     private func acknowledge(_ report: DeliveryReport) {
         guard store.change({ try $0.acknowledgeReport(id, reportID: report.id) }), let order = store.order(id) else { return }
@@ -540,6 +532,30 @@ struct OrderReportView: View {
     private func leaveReport() {
         if let didSend { didSend() } else { dismiss() }
     }
+    private func saveReportPhotos() {
+        guard !savingReportPhotos else { return }
+        savingReportPhotos = true
+        Task {
+            defer { savingReportPhotos = false }
+            guard let (report, images) = await store.prepareReport(id, text: text, evidenceIDs: selectedIDs) else { return }
+            prepared = report
+            let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            guard status == .authorized || status == .limited else {
+                store.message = "Cho phép Sendeli thêm ảnh trong Cài đặt để lưu bộ ảnh này."
+                return
+            }
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    for data in images {
+                        let request = PHAssetCreationRequest.forAsset()
+                        request.addResource(with: .photo, data: data, options: nil)
+                    }
+                }
+                UIPasteboard.general.string = report.text
+                store.message = "Đã lưu \(images.count) ảnh và sao chép lời báo cáo. Mở nhóm Zalo và chọn ảnh vừa lưu."
+            } catch { store.message = error.localizedDescription }
+        }
+    }
     private func startShare(includeText: Bool, only fileID: UUID? = nil) {
         Task {
             guard store.change({ try $0.saveReportDraft(id, text: text, evidenceIDs: selectedIDs) }),
@@ -548,7 +564,12 @@ struct OrderReportView: View {
             do {
                 let payload = try ReportAttachments(report: report, jpegs: images, includeText: includeText, only: fileID)
                 if let caption = payload.caption, !payload.images.isEmpty { UIPasteboard.general.string = caption }
-                sharing = payload
+                try presenter.present(payload) { activity, completed, error in
+                    if let error { store.message = error.localizedDescription }
+                    else if ReportShareResult.requiresReceiptCheck(activity: activity?.rawValue, completed: completed, failed: false) {
+                        confirm = true
+                    }
+                }
             } catch { store.message = error.localizedDescription }
         }
     }

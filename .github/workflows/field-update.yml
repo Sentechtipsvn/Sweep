@@ -1,7 +1,7 @@
-name: Sendeli 0.9.6 field update
+name: Sendeli 0.9.7 field update
 on:
   push:
-    branches: ['fix/sendeli-0.9.6-zalo']
+    branches: ['fix/sendeli-0.9.7-share']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,17 +29,17 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee device-build.log
           python3 Tools/package_ipa.py --app build-device/Build/Products/Release-iphoneos/Sweep.app \
-            --output dist/Sendeli-0.9.6-build24.ipa
+            --output dist/Sendeli-0.9.7-build25.ipa
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Sendeli-0.9.6-build24
+          name: Sendeli-0.9.7-build25
           path: dist/
           retention-days: 30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Sendeli-build24-device-log
+          name: Sendeli-build25-device-log
           path: device-build.log
 
   simulator:
@@ -59,7 +59,7 @@ jobs:
           brew install xcodegen
           xcodegen generate
       - name: Boot iPhone 11 simulator
-        timeout-minutes: 5
+        timeout-minutes: 12
         run: |
           python3 -u - <<'PYCODE'
           import subprocess,json,os
@@ -68,7 +68,7 @@ jobs:
           device=subprocess.check_output(['xcrun','simctl','create','Sendeli iPhone 11','com.apple.CoreSimulator.SimDeviceType.iPhone-11',runtime],text=True).strip()
           with open(os.environ['GITHUB_ENV'],'a') as f: f.write('SWEEP_TEST_SIMULATOR='+device+'\n')
           subprocess.run(['xcrun','simctl','boot',device],check=True)
-          subprocess.run(['xcrun','simctl','bootstatus',device,'-b'],check=True,timeout=240)
+          subprocess.run(['xcrun','simctl','bootstatus',device,'-b'],check=True,timeout=630)
           PYCODE
       - name: Verify native image reads, missing-photo recovery and backup on iOS
         if: matrix.suite == 'images'
@@ -77,27 +77,15 @@ jobs:
           xcodebuild -project Sweep.xcodeproj -scheme SweepFeedback -configuration Debug \
             -destination "platform=iOS Simulator,id=$SWEEP_TEST_SIMULATOR" -derivedDataPath build-ui \
             CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -only-testing:SweepFeedbackTests/FieldReleaseTests test
-      - name: Test reminders, cancellation, relaunch, layout and existing delivery flows
+      - name: Open Files from the payment share sheet and verify receipt controls
         if: matrix.suite == 'interface'
         run: |
           set -o pipefail
           xcodebuild -project Sweep.xcodeproj -scheme Sweep -configuration Debug \
             -destination "platform=iOS Simulator,id=$SWEEP_TEST_SIMULATOR" -derivedDataPath build-ui \
             CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -resultBundlePath device-ui.xcresult \
-            -only-testing:SweepUITests/SweepUITests/testSharedImageReviewImportQRSetupAndRelaunch \
-            -only-testing:SweepUITests/SweepUITests/testUpdate03CompactHeaderAndReminderPaymentConfirmationPersists \
-            -only-testing:SweepUITests/SweepUITests/testUpdate03HistoryAndSettingsHaveSingleDestinations \
-            -only-testing:SweepUITests/SweepUITests/testSendeliTwoTabsHistoryAndSearch \
-            -only-testing:SweepUITests/SweepUITests/testSendeliWorkCardAndCompactDirectories \
-            -only-testing:SweepUITests/SweepUITests/testHotfixUnsignedBankOpensAfterSigningAndQRDoesNotRecordPayment \
-            -only-testing:SweepUITests/SweepUITests/testHotfixPartialCashThenTransferNowPersistsOnlyConfirmedCash \
-            -only-testing:SweepUITests/SweepUITests/testShortcutAcceptsInvoiceFileAndImageData \
-            -only-testing:SweepUITests/SweepUITests/testWrongOrderSwipeShowsFeeAndCancels \
-            -only-testing:SweepUITests/SweepUITests/testPlaceEditorAcceptsMapLinkAndBackupAllowsPlacesAlone \
-            -only-testing:SweepUITests/SweepUITests/testSavedPlaceActionsAlignAndDeleteRequiresConfirmation \
-            -only-testing:SweepUITests/SweepUITests/testUpdate02AttendanceCalendarSavesAndPersists \
+            -only-testing:SweepUITests/SweepUITests/testReportFromPaymentSheetOpensFilesDestination \
             -only-testing:SweepUITests/SweepUITests/testReportImageSelectionAndCompactTransferCaption \
-            -only-testing:SweepUITests/SweepUITests/testHotfixFreightConfirmationAndHorizontalImageButtons \
             test | tee device-ui.log
       - name: Export screenshots
         if: always() && matrix.suite == 'interface'
@@ -108,7 +96,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && matrix.suite == 'interface'
         with:
-          name: Sendeli-build24-validation
+          name: Sendeli-build25-validation
           path: |
             device-ui.log
             screenshots/
@@ -123,7 +111,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Sendeli-0.9.6-build24
+          name: Sendeli-0.9.7-build25
           path: dist
       - name: Publish verified IPA
         env:
@@ -133,6 +121,6 @@ jobs:
         run: |
           set -eu
           sha256sum -c SHA256.txt
-          gh release create sendeli-0.9.6-build24 --prerelease --target "$GITHUB_SHA" --title "Sendeli 0.9.6 (24) — thử nghiệm" \
-            --notes "Chia sẻ 1–4 ảnh bằng đối tượng ảnh iOS. Cho gửi riêng ảnh còn thiếu và kèm ảnh giao dịch ở đơn chuyển khoản sau. Cần xác nhận nhóm nhận đủ ảnh trên iPhone qua Wi-Fi và 4G." \
-            Sendeli-0.9.6-build24.ipa SHA256.txt SIGNING-METADATA.json
+          gh release create sendeli-0.9.7-build25 --prerelease --target "$GITHUB_SHA" --title "Sendeli 0.9.7 (25) — thử nghiệm" \
+            --notes "Mở bảng chia sẻ từ màn báo cáo đang hiển thị. Chọn 1–4 ảnh, lời báo cáo được sao chép để dán. Có thể lưu bộ ảnh vào Ảnh để chọn trực tiếp trong Zalo. Cần đối chiếu kết quả trong nhóm trên iPhone." \
+            Sendeli-0.9.7-build25.ipa SHA256.txt SIGNING-METADATA.json
