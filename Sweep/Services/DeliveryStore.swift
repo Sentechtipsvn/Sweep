@@ -61,10 +61,14 @@ final class DeliveryStore: ObservableObject {
     }
     var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
     var shareCache: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("DeliveryShares", isDirectory: true) }
-    nonisolated static func prepareImages(_ report: DeliveryReport, order: DeliveryOrder, evidence dir: URL) throws -> [Data] {
-        let count = report.evidenceIDs.count
+    nonisolated static func prepareImages(_ report: DeliveryReport, order: DeliveryOrder, evidence dir: URL, only fileID: UUID? = nil) throws -> [Data] {
+        if let fileID, !report.evidenceIDs.contains(fileID) {
+            throw DeliveryError.invalid("Ảnh cần gửi lại không còn trong báo cáo.")
+        }
+        let ids = fileID.map { [$0] } ?? report.evidenceIDs
+        let count = ids.count
         try DeliveryReport.validateImageCount(count)
-        return try report.evidenceIDs.enumerated().map { index, id in
+        return try ids.enumerated().map { index, id in
             do {
                 guard let file = order.activeEvidence.first(where: { $0.id == id }) else {
                     throw DeliveryError.invalid("Ảnh không còn trong hồ sơ.")
@@ -173,7 +177,7 @@ final class DeliveryStore: ObservableObject {
             if let file { try? FileManager.default.removeItem(at: url(file)) }; message = error.localizedDescription
         }
     }
-    func prepareReport(_ id: UUID, text: String, evidenceIDs: [UUID]? = nil) async -> (DeliveryReport, [Data])? {
+    func prepareReport(_ id: UUID, text: String, evidenceIDs: [UUID]? = nil, only fileID: UUID? = nil) async -> (DeliveryReport, [Data])? {
         guard !busy, !blocked, let database, let order = order(id) else { return nil }
         busy = true; defer { busy = false }
         do {
@@ -181,7 +185,7 @@ final class DeliveryStore: ObservableObject {
             let report = try next.prepareReport(id, text: text, evidenceIDs: evidenceIDs)
             let directory = evidenceDirectory
             let images = try await Task.detached(priority: .userInitiated) {
-                try Self.prepareImages(report, order: order, evidence: directory)
+                try Self.prepareImages(report, order: order, evidence: directory, only: fileID)
             }.value
             try database.save(next)
             ledger = next

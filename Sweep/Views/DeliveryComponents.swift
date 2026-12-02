@@ -159,17 +159,14 @@ struct ReportAttachments {
     }
 
     init(report: DeliveryReport, jpegs: [Data], includeText: Bool, only fileID: UUID? = nil) throws {
-        guard report.evidenceIDs.count == jpegs.count else {
+        if let fileID, !report.evidenceIDs.contains(fileID) {
+            throw DeliveryError.invalid("Ảnh cần gửi lại không còn trong báo cáo.")
+        }
+        let expected = fileID == nil ? report.evidenceIDs.count : 1
+        guard jpegs.count == expected else {
             throw DeliveryError.invalid("Bộ ảnh chưa đủ. Kiểm tra lại báo cáo trước khi gửi.")
         }
-        if let fileID {
-            guard let index = report.evidenceIDs.firstIndex(of: fileID) else {
-                throw DeliveryError.invalid("Ảnh cần gửi lại không còn trong báo cáo.")
-            }
-            try self.init(jpegs: [jpegs[index]], caption: nil)
-        } else {
-            try self.init(jpegs: jpegs, caption: includeText ? report.text : nil)
-        }
+        try self.init(jpegs: jpegs, caption: includeText && fileID == nil ? report.text : nil)
     }
 
     // Supply homogeneous image items so UIKit can vend each image to the chosen extension.

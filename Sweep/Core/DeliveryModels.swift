@@ -230,12 +230,19 @@ struct DeliveryOrder: Codable, Identifiable, Equatable {
         let report: DeliveryReport? = reports.last.flatMap { value in
             (value.contentKey.map { $0 == reportContentKey } ?? (value.revision == revision)) ? value : nil
         }
-        let allowed = Set(shareableEvidence.map(\.id))
+        let available = shareableEvidence
+        let allowed = Set(available.map(\.id))
+        func restore(_ ids: [UUID], savedAt: Date) -> [UUID] {
+            let kept = ids.filter { allowed.contains($0) }
+            let remaining = max(0, DeliveryReport.maxImages - kept.count)
+            let added = available.filter { $0.addedAt > savedAt && !kept.contains($0.id) }
+            return kept + added.prefix(remaining).map(\.id)
+        }
         if let draft = currentReportDraft, draft.at >= (report?.preparedAt ?? .distantPast) {
             return (draft.text == reportText() ? shareText() : draft.text,
-                    (draft.evidenceIDs ?? defaultShareEvidenceIDs).filter { allowed.contains($0) })
+                    restore(draft.evidenceIDs ?? defaultShareEvidenceIDs, savedAt: draft.at))
         }
-        if let report { return (report.text, report.evidenceIDs.filter { allowed.contains($0) }) }
+        if let report { return (report.text, restore(report.evidenceIDs, savedAt: report.preparedAt)) }
         return (shareText(), defaultShareEvidenceIDs)
     }
     var requiresReport: Bool { settlement != nil && settlement?.route != .cashFull }
@@ -283,7 +290,8 @@ struct DeliveryOrder: Codable, Identifiable, Equatable {
         let candidates = orderedEvidence.filter { roles.contains($0.role) }
         guard candidates.count > DeliveryReport.maxImages else { return candidates.map(\.id) }
         // Reserve a place for each required role before filling the batch in display order.
-        var chosen = Set(requiredReportRoles.compactMap { role in candidates.first { $0.role == role }?.id })
+        let priorityRoles = settlement?.route == .transferLater ? [EvidenceRole.signature, .transfer] : requiredReportRoles
+        var chosen = Set(priorityRoles.compactMap { role in candidates.first { $0.role == role }?.id })
         for file in candidates {
             if chosen.count >= DeliveryReport.maxImages { break }
             chosen.insert(file.id)

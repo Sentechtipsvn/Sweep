@@ -389,6 +389,9 @@ struct OrderReportView: View {
                     if selectedIDs.count > DeliveryReport.maxImages {
                         Text("Bỏ bớt ảnh để gửi tối đa \(DeliveryReport.maxImages) ảnh mỗi lần.").foregroundStyle(.orange)
                     }
+                    if selectedIDs.count == DeliveryReport.maxImages && order.shareableEvidence.count > selectedIDs.count {
+                        Text("Đã chọn đủ 4 ảnh. Để thêm ảnh khác trong hồ sơ, bỏ một ảnh rồi bấm Chọn ảnh gửi.").font(.caption)
+                    }
                     ForEach(selectedIDs, id: \.self) { fileID in
                         if let file = order.orderedEvidence.first(where: { $0.id == fileID }) {
                             HStack(spacing: 12) {
@@ -464,7 +467,7 @@ struct OrderReportView: View {
             let valid = Set(ids ?? []), old = Set(previous ?? [])
             selectedIDs.removeAll { !valid.contains($0) }
             if let order = store.order(id) {
-                for added in order.defaultShareEvidenceIDs where !old.contains(added) && !selectedIDs.contains(added) {
+                for added in order.shareableEvidence.map(\.id) where !old.contains(added) && !selectedIDs.contains(added) {
                     guard selectedIDs.count < DeliveryReport.maxImages else { break }
                     selectedIDs.append(added)
                 }
@@ -559,7 +562,7 @@ struct OrderReportView: View {
     private func startShare(includeText: Bool, only fileID: UUID? = nil) {
         Task {
             guard store.change({ try $0.saveReportDraft(id, text: text, evidenceIDs: selectedIDs) }),
-                  let (report, images) = await store.prepareReport(id, text: text, evidenceIDs: selectedIDs) else { return }
+                  let (report, images) = await store.prepareReport(id, text: text, evidenceIDs: selectedIDs, only: fileID) else { return }
             prepared = report
             do {
                 let payload = try ReportAttachments(report: report, jpegs: images, includeText: includeText, only: fileID)

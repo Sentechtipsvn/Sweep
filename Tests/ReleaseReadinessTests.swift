@@ -47,6 +47,24 @@ final class ReleaseReadinessTests: XCTestCase {
         XCTAssertEqual(ledger.orders[0].activeEvidence.count, 5)
     }
 
+    func testReopenedDraftKeepsExplicitRemovalAndAddsNewProofIfThereIsRoom() throws {
+        var ledger = try transferredOrder()
+        let order = ledger.orders[0], invoice = order.evidence[0].id
+        try ledger.saveReportDraft(order.id, text: order.shareText(), evidenceIDs: [invoice])
+        var newProof = file(.transfer)
+        newProof.addedAt = try XCTUnwrap(ledger.orders[0].currentReportDraft).at.addingTimeInterval(1)
+        ledger.orders[0].evidence.append(newProof)
+        XCTAssertEqual(ledger.orders[0].reportComposition.evidenceIDs, [invoice, newProof.id])
+    }
+
+    func testDeferredOrderWithFourSignedSlipsKeepsTransferProofInDefaultBatch() {
+        var order = DeliveryOrder(code: "D", customer: "Khách", total: 1000)
+        order.settlements = [Settlement(outcome: .delivered, mode: .deferred, cash: 0, bank: 0, note: "", at: Date(), route: .transferLater)]
+        order.evidence = [file(.signature), file(.signature), file(.signature), file(.signature), file(.transfer)]
+        XCTAssertEqual(order.defaultShareEvidenceIDs.count, 4)
+        XCTAssertEqual(order.defaultShareEvidenceIDs.last, order.evidence.last?.id)
+    }
+
     func testChangedDraftCannotAcknowledgeOldSharedContent() throws {
         var ledger = try transferredOrder(); let id = ledger.orders[0].id
         let original = ledger.orders[0].reportComposition

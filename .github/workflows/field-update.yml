@@ -1,7 +1,7 @@
-name: Sendeli 0.9.7 field update
+name: Sendeli 0.9.8 field update
 on:
   push:
-    branches: ['fix/sendeli-0.9.7-share']
+    branches: ['fix/sendeli-0.9.8-report']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,17 +29,17 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee device-build.log
           python3 Tools/package_ipa.py --app build-device/Build/Products/Release-iphoneos/Sweep.app \
-            --output dist/Sendeli-0.9.7-build25.ipa
+            --output dist/Sendeli-0.9.8-build26.ipa
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Sendeli-0.9.7-build25
+          name: Sendeli-0.9.8-build26
           path: dist/
           retention-days: 30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Sendeli-build25-device-log
+          name: Sendeli-build26-device-log
           path: device-build.log
 
   simulator:
@@ -96,7 +96,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && matrix.suite == 'interface'
         with:
-          name: Sendeli-build25-validation
+          name: Sendeli-build26-validation
           path: |
             device-ui.log
             screenshots/
@@ -111,7 +111,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Sendeli-0.9.7-build25
+          name: Sendeli-0.9.8-build26
           path: dist
       - name: Publish verified IPA
         env:
@@ -121,6 +121,6 @@ jobs:
         run: |
           set -eu
           sha256sum -c SHA256.txt
-          gh release create sendeli-0.9.7-build25 --prerelease --target "$GITHUB_SHA" --title "Sendeli 0.9.7 (25) — thử nghiệm" \
-            --notes "Mở bảng chia sẻ từ màn báo cáo đang hiển thị. Chọn 1–4 ảnh, lời báo cáo được sao chép để dán. Có thể lưu bộ ảnh vào Ảnh để chọn trực tiếp trong Zalo. Cần đối chiếu kết quả trong nhóm trên iPhone." \
-            Sendeli-0.9.7-build25.ipa SHA256.txt SIGNING-METADATA.json
+          gh release create sendeli-0.9.8-build26 --prerelease --target "$GITHUB_SHA" --title "Sendeli 0.9.8 (26) — thử nghiệm" \
+            --notes "Bổ sung ảnh giao dịch mới khi mở lại nháp còn chỗ. Gửi lại riêng ảnh bị thiếu độc lập với các tệp khác. Chọn 1–4 ảnh, lời báo cáo được sao chép để dán. Có thể lưu bộ ảnh vào Ảnh để chọn trực tiếp trong Zalo. Cần đối chiếu kết quả trong nhóm trên iPhone." \
+            Sendeli-0.9.8-build26.ipa SHA256.txt SIGNING-METADATA.json
