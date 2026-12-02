@@ -5,46 +5,121 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class FieldReleaseTests: XCTestCase {
-    func testFourJPEGProvidersReturnImageDataAndFilesInOrder() async throws {
-        let colors: [UIColor] = [.red, .green, .blue, .orange]
-        let images = try colors.map { color in
-            let image = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { context in
-                color.setFill()
-                context.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
-            }
-            return try XCTUnwrap(image.jpegData(compressionQuality: 0.85))
+    private func sample(_ size: CGSize, color: UIColor, png: Bool) throws -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            color.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
         }
+        return try XCTUnwrap(png ? image.pngData() : image.jpegData(compressionQuality: 0.9))
+    }
+
+    private func readObject(_ provider: NSItemProvider) async throws -> UIImage {
+        try await withCheckedThrowingContinuation { done in
+            provider.loadObject(ofClass: UIImage.self) { object, error in
+                do {
+                    if let error { throw error }
+                    done.resume(returning: try XCTUnwrap(object as? UIImage))
+                } catch { done.resume(throwing: error) }
+            }
+        }
+    }
+
+    private func readLegacyImage(_ provider: NSItemProvider) async throws -> UIImage {
+        try await withCheckedThrowingContinuation { done in
+            provider.loadItem(forTypeIdentifier: UTType.image.identifier, options: nil) { item, error in
+                do {
+                    if let error { throw error }
+                    if let image = item as? UIImage { done.resume(returning: image); return }
+                    let data: Data
+                    if let url = item as? URL { data = try Data(contentsOf: url) }
+                    else { data = try XCTUnwrap(item as? Data) }
+                    done.resume(returning: try XCTUnwrap(UIImage(data: data)))
+                } catch { done.resume(throwing: error) }
+            }
+        }
+    }
+
+    func testNativeProvidersReturnDistinctImagesOnConcurrentAndRepeatedReads() async throws {
+        let sizes = [CGSize(width: 320, height: 180), CGSize(width: 200, height: 440),
+                     CGSize(width: 240, height: 200), CGSize(width: 180, height: 180)]
+        let colors: [UIColor] = [.red, .blue, .green, .orange]
+        let jpegs = try sizes.indices.map { try sample(sizes[$0], color: colors[$0], png: false) }
         for count in 1...4 {
             let caption: String? = count.isMultiple(of: 2) ? "Báo cáo" : nil
-            let config = ReportAttachments(images: Array(images.prefix(count)), caption: caption).configuration()
+            let config = try ReportAttachments(jpegs: Array(jpegs.prefix(count)), caption: caption).configuration()
             let providers = config.itemProvidersForActivityItemsConfiguration
             XCTAssertEqual(providers.count, count)
+            XCTAssertEqual(Set(providers.compactMap(\.suggestedName)).count, count)
             XCTAssertEqual(config.metadataProvider?(.messageBody) as? String, caption)
-            for (index, provider) in providers.enumerated() {
-                XCTAssertEqual(provider.suggestedName, String(format: "Sendeli-%03d.jpg", index + 1))
-                for type in [UTType.jpeg, .image] {
-                    XCTAssertTrue(provider.hasItemConformingToTypeIdentifier(type.identifier))
-                    let data: Data = try await withCheckedThrowingContinuation { done in
-                        provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, error in
-                            do {
-                                if let error { throw error }
-                                done.resume(returning: try XCTUnwrap(data))
-                            } catch { done.resume(throwing: error) }
-                        }
-                    }
-                    XCTAssertEqual(data, images[index])
-                    XCTAssertNotNil(UIImage(data: data)?.cgImage)
-                }
+            for index in providers.indices.reversed() {
+                let provider = providers[index]
+                XCTAssertTrue(provider.canLoadObject(ofClass: UIImage.self))
+                XCTAssertTrue(provider.hasItemConformingToTypeIdentifier(UTType.jpeg.identifier))
+                async let native = readObject(provider)
+                async let legacy = readLegacyImage(provider)
+                let (image, repeated) = try await (native, legacy)
+                XCTAssertEqual(image.size, sizes[index])
+                XCTAssertEqual(repeated.size, sizes[index])
                 let file: Data = try await withCheckedThrowingContinuation { done in
-                    provider.loadFileRepresentation(forTypeIdentifier: UTType.jpeg.identifier) { url, error in
+                    provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, error in
                         do {
                             if let error { throw error }
                             done.resume(returning: try Data(contentsOf: XCTUnwrap(url)))
                         } catch { done.resume(throwing: error) }
                     }
                 }
-                XCTAssertEqual(file, images[index])
+                XCTAssertEqual(UIImage(data: file)?.size, sizes[index])
             }
+        }
+        XCTAssertThrowsError(try ReportAttachments(jpegs: [jpegs[0], Data()], caption: nil))
+    }
+
+    func testActualReportSharesLandscapeSlipAndPortraitLibraryProofAndRetriesOnlyProof() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = DeliveryStore(root: root)
+        let slipSize = CGSize(width: 530, height: 280), proofSize = CGSize(width: 375, height: 812)
+        let slip = root.appendingPathComponent("slip.jpg"), proof = root.appendingPathComponent("proof.png")
+        try sample(slipSize, color: .red, png: false).write(to: slip)
+        try sample(proofSize, color: .blue, png: true).write(to: proof)
+        for route in [DeliveryRoute.transferNow, .transferLater] {
+            let created = await store.create(DeliveryOrder(code: UUID().uuidString, customer: "Khách thử", total: 900),
+                                             image: slip, signedAt: Date(), allowRepeatedImage: true)
+            let id = try XCTUnwrap(created)
+            if route == .transferLater { await store.attach(slip, role: .signature, to: id) }
+            await store.attach(proof, role: .transfer, to: id)
+            XCTAssertTrue(store.change { ledger in
+                try ledger.settle(id, value: Settlement(outcome: .delivered, mode: route == .transferNow ? .bank : .deferred,
+                                                       cash: 0, bank: route == .transferNow ? 900 : 0, note: "", at: Date(), route: route))
+            })
+            let order = try XCTUnwrap(store.order(id))
+            let ids = order.defaultShareEvidenceIDs
+            let proofID = try XCTUnwrap(order.shareableEvidence.first { $0.role == .transfer }?.id)
+            XCTAssertEqual(ids.count, 2)
+            XCTAssertEqual(ids.last, proofID)
+            let result = await store.prepareReport(id, text: order.shareText(), evidenceIDs: ids)
+            let (report, data) = try XCTUnwrap(result)
+            let payload = try ReportAttachments(report: report, jpegs: data, includeText: true)
+            let providers = payload.configuration().itemProvidersForActivityItemsConfiguration
+            XCTAssertEqual(providers.count, 2)
+            // Request the second (portrait) proof before the first (landscape) invoice.
+            async let second = readLegacyImage(providers[1])
+            async let first = readObject(providers[0])
+            let (receivedProof, receivedSlip) = try await (second, first)
+            XCTAssertEqual(receivedSlip.size, slipSize)
+            XCTAssertEqual(receivedProof.size, proofSize)
+            let retry = try ReportAttachments(report: report, jpegs: data, includeText: false, only: proofID)
+            let single = retry.configuration().itemProvidersForActivityItemsConfiguration
+            XCTAssertEqual(single.count, 1)
+            let recovered = try await readObject(single[0])
+            XCTAssertEqual(recovered.size, proofSize)
+            XCTAssertNil(retry.caption)
+            XCTAssertThrowsError(try ReportAttachments(report: report, jpegs: data, includeText: false, only: UUID()))
+            XCTAssertThrowsError(try ReportAttachments(report: report, jpegs: [data[0]], includeText: true))
+            XCTAssertEqual(store.order(id)?.reports.last?.evidenceIDs, ids)
+            XCTAssertFalse(try XCTUnwrap(store.order(id)).reportSent)
         }
     }
     func testBatchPreparationPreservesSourceOrderAndRejectsAMissingAttachment() async throws {

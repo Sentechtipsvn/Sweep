@@ -416,6 +416,17 @@ struct OrderReportView: View {
                    (prepared.contentKey.map { $0 == order.reportContentKey } ?? (prepared.revision == order.revision)),
                    prepared.evidenceIDs == selectedIDs {
                     Section {
+                        if !order.reportSent && selectedIDs.count > 1 {
+                            Menu("Gửi riêng ảnh còn thiếu") {
+                                ForEach(Array(selectedIDs.enumerated()), id: \.element) { index, fileID in
+                                    if let file = order.shareableEvidence.first(where: { $0.id == fileID }) {
+                                        Button("\(index + 1). \(file.role.rawValue)") {
+                                            startShare(includeText: false, only: fileID)
+                                        }
+                                    }
+                                }
+                            }.accessibilityIdentifier("report.retryImage")
+                        }
                         Button(order.reportSent ? "Đã xác nhận gửi" : "Đã gửi nhóm…") { confirm = true }
                             .disabled(order.reportSent).accessibilityIdentifier("report.ack")
                     }
@@ -528,13 +539,16 @@ struct OrderReportView: View {
     private func leaveReport() {
         if let didSend { didSend() } else { dismiss() }
     }
-    private func startShare(includeText: Bool) {
+    private func startShare(includeText: Bool, only fileID: UUID? = nil) {
         Task {
             guard store.change({ try $0.saveReportDraft(id, text: text, evidenceIDs: selectedIDs) }),
                   let (report, images) = await store.prepareReport(id, text: text, evidenceIDs: selectedIDs) else { return }
             prepared = report
-            if includeText, !images.isEmpty { UIPasteboard.general.string = report.text }
-            sharing = ReportAttachments(images: images, caption: includeText ? report.text : nil)
+            do {
+                let payload = try ReportAttachments(report: report, jpegs: images, includeText: includeText, only: fileID)
+                if let caption = payload.caption, !payload.images.isEmpty { UIPasteboard.general.string = caption }
+                sharing = payload
+            } catch { store.message = error.localizedDescription }
         }
     }
 }

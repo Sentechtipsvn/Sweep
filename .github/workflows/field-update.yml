@@ -1,7 +1,7 @@
-name: Sendeli 0.9.5 field update
+name: Sendeli 0.9.6 field update
 on:
   push:
-    branches: ['fix/sendeli-0.9.5-zalo']
+    branches: ['fix/sendeli-0.9.6-zalo']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,11 +29,11 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee device-build.log
           python3 Tools/package_ipa.py --app build-device/Build/Products/Release-iphoneos/Sweep.app \
-            --output dist/Sendeli-0.9.5-build22.ipa
+            --output dist/Sendeli-0.9.6-build23.ipa
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Sendeli-0.9.5-build22
+          name: Sendeli-0.9.6-build23
           path: dist/
           retention-days: 30
       - name: Boot iPhone 11 simulator
@@ -48,7 +48,7 @@ jobs:
           subprocess.run(['xcrun','simctl','boot',device],check=True)
           subprocess.run(['xcrun','simctl','bootstatus',device,'-b'],check=True,timeout=240)
           PYCODE
-      - name: Verify up to four independent JPEG data providers and selective backup on iOS
+      - name: Verify native image reads, missing-photo recovery and backup on iOS
         run: |
           set -o pipefail
           xcodebuild -project Sweep.xcodeproj -scheme SweepFeedback -configuration Debug \
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Sendeli-build22-validation
+          name: Sendeli-build23-validation
           path: |
             device-build.log
             device-ui.log
@@ -100,7 +100,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Sendeli-0.9.5-build22
+          name: Sendeli-0.9.6-build23
           path: dist
       - name: Publish verified IPA
         env:
@@ -110,6 +110,6 @@ jobs:
         run: |
           set -eu
           sha256sum -c SHA256.txt
-          gh release create sendeli-0.9.5-build22 --prerelease --target "$GITHUB_SHA" --title "Sendeli 0.9.5 (22) — thử nghiệm" \
-            --notes "Sửa luồng chia sẻ 1–4 ảnh JPEG vào nhóm Zalo, giữ thứ tự chọn và lời báo cáo. Cần xác nhận nhóm nhận đủ ảnh trên iPhone qua Wi-Fi và 4G." \
-            Sendeli-0.9.5-build22.ipa SHA256.txt SIGNING-METADATA.json
+          gh release create sendeli-0.9.6-build23 --prerelease --target "$GITHUB_SHA" --title "Sendeli 0.9.6 (23) — thử nghiệm" \
+            --notes "Chia sẻ 1–4 ảnh bằng đối tượng ảnh iOS. Cho gửi riêng ảnh còn thiếu và kèm ảnh giao dịch ở đơn chuyển khoản sau. Cần xác nhận nhóm nhận đủ ảnh trên iPhone qua Wi-Fi và 4G." \
+            Sendeli-0.9.6-build23.ipa SHA256.txt SIGNING-METADATA.json

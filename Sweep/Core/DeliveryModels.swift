@@ -267,7 +267,7 @@ struct DeliveryOrder: Codable, Identifiable, Equatable {
         switch settlement?.route {
         case .cashFull: return []
         case .transferNow: return [.invoice, .transfer]
-        case .transferLater: return [.signature]
+        case .transferLater: return [.signature, .transfer]
         case .freight: return [.freightSignature, .goods]
         case nil: return [.invoice, .signature, .transfer]
         }

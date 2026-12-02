@@ -145,17 +145,52 @@ private struct EvidenceCamera: UIViewControllerRepresentable {
 struct DeliveryShare: Identifiable { let id = UUID(); let items: [Any] }
 struct ReportAttachments: Identifiable {
     let id = UUID()
-    let images: [Data]
+    struct Photo {
+        let image: UIImage
+        let jpeg: Data
+    }
+
+    let images: [Photo]
     let caption: String?
 
-    func configuration() -> UIActivityItemsConfiguration {
-        let providers = images.enumerated().map { index, jpeg in
-            let provider = NSItemProvider()
-            provider.suggestedName = String(format: "Sendeli-%03d.jpg", index + 1)
-            provider.registerDataRepresentation(forTypeIdentifier: UTType.jpeg.identifier, visibility: .all) { complete in
-                complete(jpeg, nil)
-                return nil
+    init(jpegs: [Data], caption: String?) throws {
+        try DeliveryReport.validateImageCount(jpegs.count)
+        self.images = try jpegs.enumerated().map { index, data in
+            guard let image = UIImage(data: data), image.cgImage != nil else {
+                throw DeliveryError.invalid("Không mở được ảnh \(index + 1)/\(jpegs.count) để gửi.")
             }
+            return Photo(image: image, jpeg: data)
+        }
+        self.caption = caption
+    }
+
+    init(report: DeliveryReport, jpegs: [Data], includeText: Bool, only fileID: UUID? = nil) throws {
+        guard report.evidenceIDs.count == jpegs.count else {
+            throw DeliveryError.invalid("Bộ ảnh chưa đủ. Kiểm tra lại báo cáo trước khi gửi.")
+        }
+        if let fileID {
+            guard let index = report.evidenceIDs.firstIndex(of: fileID) else {
+                throw DeliveryError.invalid("Ảnh cần gửi lại không còn trong báo cáo.")
+            }
+            try self.init(jpegs: [jpegs[index]], caption: nil)
+        } else {
+            try self.init(jpegs: jpegs, caption: includeText ? report.text : nil)
+        }
+    }
+
+    func configuration() -> UIActivityItemsConfiguration {
+        let providers = images.enumerated().map { index, photo in
+            // Use UIKit's image writer so older extensions can ask for a UIImage,
+            // as well as loading serialized image data or a temporary file.
+            let provider = NSItemProvider(object: photo.image)
+            if !provider.hasItemConformingToTypeIdentifier(UTType.jpeg.identifier) {
+                provider.registerDataRepresentation(forTypeIdentifier: UTType.jpeg.identifier, visibility: .all) { complete in
+                    complete(photo.jpeg, nil)
+                    return nil
+                }
+            }
+            provider.preferredPresentationStyle = .inline
+            provider.suggestedName = "Sendeli-\(id.uuidString)-\(index + 1)"
             return provider
         }
         let configuration = UIActivityItemsConfiguration(itemProviders: providers)

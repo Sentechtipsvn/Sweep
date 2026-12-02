@@ -132,7 +132,7 @@ struct DeliveryFlowView: View {
                 case .cash: Text("\(VND.format(order?.total ?? 0)). Không cần báo cáo ảnh; mang tiền và phiếu xuất kho về công ty.")
                 case .bank: Text("Kiểm tra giao dịch thực tế. Đóng QR không ghi nhận tiền.")
                 case .partialNow: Text("Tiền mặt \(partial)₫ sẽ được lưu trước khi mở QR. Đóng QR vẫn giữ khoản đã nhận.")
-                case .later: Text("Chỉ gửi phiếu xuất kho khách đã ký; không gửi phiếu có giá.")
+                case .later: Text("Gửi phiếu khách ký. Có thể gửi kèm ảnh giao dịch khi có chứng từ.")
                 case .freight: Text("Ghi nhận đã giao chành và bổ sung đúng chứng từ. Chưa ghi nhận tiền khách chuyển.")
                 }
             }

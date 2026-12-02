@@ -529,6 +529,13 @@ final class SweepUITests: XCTestCase {
         XCTAssertFalse(app.alerts.buttons["Chưa gửi"].exists)
         XCTAssertTrue(app.buttons["report.ack"].waitForExistence(timeout: 10)); XCTAssertTrue(app.buttons["report.ack"].isEnabled)
         XCTAssertFalse(app.buttons["report.remove.Phiếu khách ký"].exists)
+        let retry = app.buttons["report.retryImage"]
+        reveal(retry, in: app); retry.tap()
+        app.buttons["2. Ảnh giao dịch"].tap()
+        dismissActivity(in: app)
+        XCTAssertTrue(transfer.exists)
+        XCTAssertTrue(invoice.exists)
+        XCTAssertTrue(app.buttons["report.ack"].isEnabled)
         attach(app, name: "report-two-selected-images-short-caption")
         app.buttons["report.ack"].tap(); app.alerts.buttons["Đúng, đã gửi"].tap()
         XCTAssertTrue(app.navigationBars["Chi tiết đơn"].waitForExistence(timeout: 8))
