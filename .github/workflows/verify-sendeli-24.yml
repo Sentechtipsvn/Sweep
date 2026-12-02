@@ -1,0 +1,52 @@
+name: Verify and publish the tested Sendeli 0.9.6 (24) IPA
+on:
+  push:
+    branches: [verify/publish-sendeli-0.9.6-build24]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify test jobs, source identity and the exact artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          repo="repos/$GH_REPO"
+          target=0d27ec1e056a85eae8bd11eda496fb42ef76c117
+          candidate=012f26aeb7a07a7efac7d0a931333b7250b87a5c
+          test "$(gh api "$repo/commits/$target" --jq '.parents[0].sha')" = "$candidate"
+          test "$(gh api "$repo/commits/$target" --jq '.files[].filename')" = UITests/SweepUITests.swift
+          check_job() {
+            gh api "$repo/actions/jobs/$1" --jq '[.head_sha,.name,.conclusion] | join("|")' | grep -Fx "$2|$3|success"
+          }
+          check_job 143627236469 "$candidate" 'simulator (images)'
+          check_job 143647113679 "$target" 'simulator (interface)'
+          check_job 143647113769 "$target" 'validate'
+          gh api "$repo/actions/artifacts/15635110886" --jq '[.workflow_run.head_sha,.name,.expired] | @tsv' | grep -Fx "$(printf '%s\t%s\tfalse' "$target" Sendeli-0.9.6-build24)"
+          gh api "$repo/actions/artifacts/15635110886/zip" > archive.zip
+          echo "d119c27a044e467d7142795d560bfabda16fb39f538a1dfa51268c6e71157269  archive.zip" | sha256sum -c -
+          unzip -q archive.zip -d dist
+          cd dist
+          sha256sum -c SHA256.txt
+          echo "469980077196fbcc6911b7a2ff259f5b9bdec31a8e5d93477831b51a9552ec90  Sendeli-0.9.6-build24.ipa" | sha256sum -c -
+          python3 - <<'PY'
+          import json, plistlib, zipfile
+          meta = json.load(open('SIGNING-METADATA.json'))
+          assert (meta['version'], meta['build']) == ('0.9.6', '24')
+          with zipfile.ZipFile('Sendeli-0.9.6-build24.ipa') as z:
+              assert z.testzip() is None
+              for path, bundle in [('Payload/Sweep.app', 'com.sentechtipsvn.sweep'), ('Payload/Sweep.app/PlugIns/SweepShare.appex', 'com.sentechtipsvn.sweep.share')]:
+                  info = plistlib.loads(z.read(path + '/Info.plist'))
+                  assert (info['CFBundleIdentifier'], info['CFBundleShortVersionString'], info['CFBundleVersion']) == (bundle, '0.9.6', '24')
+          PY
+          tag=sendeli-0.9.6-build24
+          if gh release view "$tag" --json tagName >/dev/null 2>&1; then
+            gh release download "$tag" --pattern 'Sendeli-0.9.6-build24.ipa' --dir remote
+            cmp Sendeli-0.9.6-build24.ipa remote/Sendeli-0.9.6-build24.ipa
+          else
+            gh release create "$tag" --target "$target" --prerelease --title "Sendeli 0.9.6 (24) — thử nghiệm" --notes "Chia sẻ 1–4 ảnh qua iOS, gửi riêng ảnh còn thiếu và kèm ảnh giao dịch khi chuyển khoản sau. Cần đối chiếu đủ ảnh tại nhóm Zalo trên iPhone thật." Sendeli-0.9.6-build24.ipa SHA256.txt SIGNING-METADATA.json
+          fi
