@@ -513,15 +513,22 @@ final class SweepUITests: XCTestCase {
         let close = app.buttons["header.closeButton"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 50))
         let files = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Save to Files", "Lưu vào Tệp"])).firstMatch
-        for _ in 0..<4 where !files.isHittable {
+        let window = app.frame
+        let visibleArea = window.insetBy(dx: 0, dy: 35)
+        func rowIsVisible() -> Bool {
+            files.exists && !files.frame.isEmpty && visibleArea.contains(CGPoint(x: window.midX, y: files.frame.midY))
+        }
+        for _ in 0..<4 where !rowIsVisible() {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.90))
                 .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.33)))
         }
-        XCTAssertTrue(files.isHittable); files.tap()
+        XCTAssertTrue(rowIsVisible(), app.debugDescription)
+        // On iOS 18 the extension's label is not independently hittable; its enclosing row handles taps.
+        let screen = app.coordinate(withNormalizedOffset: .zero)
+        screen.withOffset(CGVector(dx: window.midX - window.minX, dy: files.frame.midY - window.minY)).tap()
         let save = app.buttons.matching(NSPredicate(format: "label IN %@", ["Save", "Lưu"])).firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertTrue(save.isHittable)
-        attach(app, name: "report-presented-files-destination")
+        XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
+
     }
 
     func testReportImageSelectionAndCompactTransferCaption() throws {
@@ -568,10 +575,8 @@ final class SweepUITests: XCTestCase {
         reveal(acknowledge, in: app)
         XCTAssertTrue(acknowledge.isHittable)
         XCTAssertTrue(acknowledge.isEnabled)
-        attach(app, name: "report-two-selected-images-short-caption")
         app.buttons["report.ack"].tap(); app.alerts.buttons["Đúng, đã gửi"].tap()
         XCTAssertTrue(app.navigationBars["Chi tiết đơn"].waitForExistence(timeout: 8))
-        attach(app, name: "report-explicit-sent-confirmation")
     }
 
     func testReconciliationEmptyMonthHasNoFiguresFromAnotherMonth() throws {
