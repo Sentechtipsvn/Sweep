@@ -292,7 +292,15 @@ final class SweepUITests: XCTestCase {
         let amount = app.textFields["flow.cash"]
         XCTAssertTrue(amount.waitForExistence(timeout: 10))
         amount.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
-        amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "600000")
+        XCTAssertTrue(app.buttons["keyboard.done"].waitForExistence(timeout: 5))
+        amount.typeText(XCUIKeyboardKey.delete.rawValue)
+        var expected = ""
+        for digit in "600000" {
+            expected.append(digit)
+            amount.typeText(String(digit))
+            let prefix = expected
+            waitUntil(amount, in: app) { $0.value as? String == prefix }
+        }
         XCTAssertEqual(amount.value as? String, "600000"); dismissKeyboard(in: app)
         reveal(app.buttons["flow.partialNow"], in: app); app.buttons["flow.partialNow"].tap()
         XCTAssertTrue(app.alerts.buttons["Đã nhận, mở QR phần còn lại"].waitForExistence(timeout: 10)); app.alerts.buttons["Đã nhận, mở QR phần còn lại"].tap()
@@ -380,7 +388,15 @@ final class SweepUITests: XCTestCase {
         XCTAssertTrue(amount.waitForExistence(timeout: 10))
         // A center tap can put the caret before the initial right-aligned zero.
         amount.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
-        amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "600000")
+        XCTAssertTrue(app.buttons["keyboard.done"].waitForExistence(timeout: 5))
+        amount.typeText(XCUIKeyboardKey.delete.rawValue)
+        var expected = ""
+        for digit in "600000" {
+            expected.append(digit)
+            amount.typeText(String(digit))
+            let prefix = expected
+            waitUntil(amount, in: app) { $0.value as? String == prefix }
+        }
         XCTAssertEqual(amount.value as? String, "600000")
         dismissKeyboard(in: app)
         let now = app.buttons["flow.partialNow"]
