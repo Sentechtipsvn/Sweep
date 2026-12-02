@@ -532,9 +532,8 @@ final class SweepUITests: XCTestCase {
         XCTAssertTrue(acknowledge.waitForExistence(timeout: 10))
         XCTAssertTrue(acknowledge.isEnabled)
         XCTAssertFalse(app.buttons["report.remove.Phiếu khách ký"].exists)
-        let retry = app.buttons["report.retryImage"]
+        let retry = app.buttons["report.retryImage.2"]
         reveal(retry, in: app); retry.tap()
-        app.buttons["2. Ảnh giao dịch"].tap()
         dismissActivity(in: app)
         reveal(acknowledge, in: app)
         XCTAssertTrue(acknowledge.isHittable)

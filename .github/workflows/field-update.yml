@@ -29,13 +29,35 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee device-build.log
           python3 Tools/package_ipa.py --app build-device/Build/Products/Release-iphoneos/Sweep.app \
-            --output dist/Sendeli-0.9.6-build23.ipa
+            --output dist/Sendeli-0.9.6-build24.ipa
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: Sendeli-0.9.6-build23
+          name: Sendeli-0.9.6-build24
           path: dist/
           retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Sendeli-build24-device-log
+          path: device-build.log
+
+  simulator:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [images, interface]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure simulator project
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          brew install xcodegen
+          xcodegen generate
       - name: Boot iPhone 11 simulator
         timeout-minutes: 5
         run: |
@@ -49,12 +71,14 @@ jobs:
           subprocess.run(['xcrun','simctl','bootstatus',device,'-b'],check=True,timeout=240)
           PYCODE
       - name: Verify native image reads, missing-photo recovery and backup on iOS
+        if: matrix.suite == 'images'
         run: |
           set -o pipefail
           xcodebuild -project Sweep.xcodeproj -scheme SweepFeedback -configuration Debug \
             -destination "platform=iOS Simulator,id=$SWEEP_TEST_SIMULATOR" -derivedDataPath build-ui \
             CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -only-testing:SweepFeedbackTests/FieldReleaseTests test
       - name: Test reminders, cancellation, relaunch, layout and existing delivery flows
+        if: matrix.suite == 'interface'
         run: |
           set -o pipefail
           xcodebuild -project Sweep.xcodeproj -scheme Sweep -configuration Debug \
@@ -76,31 +100,30 @@ jobs:
             -only-testing:SweepUITests/SweepUITests/testHotfixFreightConfirmationAndHorizontalImageButtons \
             test | tee device-ui.log
       - name: Export screenshots
-        if: always()
+        if: always() && matrix.suite == 'interface'
         run: |
           if [ -d device-ui.xcresult ]; then
             xcrun xcresulttool export attachments --path device-ui.xcresult --output-path screenshots || true
           fi
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.suite == 'interface'
         with:
-          name: Sendeli-build23-validation
+          name: Sendeli-build24-validation
           path: |
-            device-build.log
             device-ui.log
             screenshots/
           if-no-files-found: ignore
           retention-days: 30
 
   release:
-    needs: validate
+    needs: [validate, simulator]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Sendeli-0.9.6-build23
+          name: Sendeli-0.9.6-build24
           path: dist
       - name: Publish verified IPA
         env:
@@ -110,6 +133,6 @@ jobs:
         run: |
           set -eu
           sha256sum -c SHA256.txt
-          gh release create sendeli-0.9.6-build23 --prerelease --target "$GITHUB_SHA" --title "Sendeli 0.9.6 (23) — thử nghiệm" \
+          gh release create sendeli-0.9.6-build24 --prerelease --target "$GITHUB_SHA" --title "Sendeli 0.9.6 (24) — thử nghiệm" \
             --notes "Chia sẻ 1–4 ảnh bằng đối tượng ảnh iOS. Cho gửi riêng ảnh còn thiếu và kèm ảnh giao dịch ở đơn chuyển khoản sau. Cần xác nhận nhóm nhận đủ ảnh trên iPhone qua Wi-Fi và 4G." \
-            Sendeli-0.9.6-build23.ipa SHA256.txt SIGNING-METADATA.json
+            Sendeli-0.9.6-build24.ipa SHA256.txt SIGNING-METADATA.json

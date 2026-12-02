@@ -416,19 +416,20 @@ struct OrderReportView: View {
                    (prepared.contentKey.map { $0 == order.reportContentKey } ?? (prepared.revision == order.revision)),
                    prepared.evidenceIDs == selectedIDs {
                     Section {
-                        if !order.reportSent && selectedIDs.count > 1 {
-                            Menu("Gửi riêng ảnh còn thiếu") {
-                                ForEach(Array(selectedIDs.enumerated()), id: \.element) { index, fileID in
-                                    if let file = order.shareableEvidence.first(where: { $0.id == fileID }) {
-                                        Button("\(index + 1). \(file.role.rawValue)") {
-                                            startShare(includeText: false, only: fileID)
-                                        }
-                                    }
-                                }
-                            }.accessibilityIdentifier("report.retryImage")
-                        }
                         Button(order.reportSent ? "Đã xác nhận gửi" : "Đã gửi nhóm…") { confirm = true }
                             .disabled(order.reportSent).accessibilityIdentifier("report.ack")
+                    }
+                    if !order.reportSent && selectedIDs.count > 1 {
+                        Section("Gửi riêng ảnh còn thiếu") {
+                            ForEach(Array(selectedIDs.enumerated()), id: \.element) { index, fileID in
+                                if let file = order.shareableEvidence.first(where: { $0.id == fileID }) {
+                                    Button("Gửi ảnh \(index + 1) · \(file.role.rawValue)") {
+                                        startShare(includeText: false, only: fileID)
+                                    }
+                                    .accessibilityIdentifier("report.retryImage.\(index + 1)")
+                                }
+                            }
+                        }
                     }
                 }
             }
