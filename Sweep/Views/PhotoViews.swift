@@ -118,7 +118,7 @@ struct LibraryView: View {
                         }
                     }
                     Section {
-                        Text("Chỉ tìm trùng dữ liệu trong ảnh tĩnh chưa chỉnh sửa. Ảnh gần giống hoặc khác định dạng chưa được gom trong bản đầu.")
+                        Text("Chỉ tìm trùng dữ liệu trong ảnh tĩnh chưa chỉnh sửa. Ảnh yêu thích và ảnh gốc có liên kết chứng từ trên máy được bảo vệ. Ảnh không có liên kết, đã chỉnh sửa hoặc nhập từ thiết bị khác chưa thể nhận diện đầy đủ; Sếp kiểm tra trước khi xóa.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 } else {
@@ -166,7 +166,8 @@ struct LibraryView: View {
     }
 
     private func photoRow(_ photo: PhotoRecord, suggestedKeep: Bool = false) -> some View {
-        HStack(spacing: 14) {
+        let protected = photo.favorite || library.protectedAssetIDs.contains(photo.id)
+        return HStack(spacing: 14) {
             Button { preview = photo } label: {
                 PhotoThumbnail(photo: photo).frame(width: 80, height: 80)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -175,6 +176,7 @@ struct LibraryView: View {
                 if let date = photo.date { Text(date, format: .dateTime.day().month().year().hour().minute()).font(.subheadline) }
                 Text("\(photo.width) × \(photo.height)").font(.caption).foregroundStyle(.secondary)
                 if photo.favorite { Label("Yêu thích", systemImage: "heart.fill").font(.caption).foregroundStyle(.pink) }
+                if protected { Label("Được bảo vệ", systemImage: "lock.fill").font(.caption).foregroundStyle(ForestTheme.accent) }
                 if suggestedKeep { Text("Gợi ý giữ").font(.caption.weight(.semibold)).foregroundStyle(.green) }
             }
             Spacer(minLength: 0)
@@ -185,8 +187,8 @@ struct LibraryView: View {
                     .font(.title2).foregroundStyle(selected.contains(photo.id) ? Color.red : Color.secondary)
                     .frame(width: 44, height: 44)
             }
-            .buttonStyle(.plain).disabled(library.busy)
-            .accessibilityLabel(selected.contains(photo.id) ? "Bỏ chọn xóa ảnh" : "Chọn xóa ảnh")
+            .buttonStyle(.plain).disabled(library.busy || protected)
+            .accessibilityLabel(protected ? "Ảnh được bảo vệ" : selected.contains(photo.id) ? "Bỏ chọn xóa ảnh" : "Chọn xóa ảnh")
         }
     }
 }

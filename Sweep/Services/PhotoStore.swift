@@ -19,6 +19,10 @@ final class PhotoStore: NSObject, ObservableObject, PHPhotoLibraryChangeObserver
 
     var canRead: Bool { authorization == .authorized || authorization == .limited }
     var screenshots: [PhotoRecord] { photos.filter(\.screenshot) }
+    // The original-ID map is local to this device; backup data cannot supply delete targets.
+    var protectedAssetIDs: Set<String> {
+        Set(ReportOriginals.candidates(DeliveryStore.shared.ledger.allEvidence).values)
+    }
 
     override init() {
         super.init()
@@ -85,7 +89,8 @@ final class PhotoStore: NSObject, ObservableObject, PHPhotoLibraryChangeObserver
                 status = "Tìm thấy \(groups.count) nhóm trùng dữ liệu."
             } catch {
                 guard token == generation else { return }
-                status = Task.isCancelled ? "Đã dừng quét." : error.localizedDescription
+                status = Task.isCancelled ? "Đã dừng quét." : "IMG-003 · Không hoàn tất quét ảnh. Thử quét lại."
+                if !Task.isCancelled { SmartDiagnostics.shared.record("IMG-003", stage: "duplicate_scan", error: error) }
             }
             if token == generation { busy = false }
         }
@@ -98,17 +103,28 @@ final class PhotoStore: NSObject, ObservableObject, PHPhotoLibraryChangeObserver
 
     func delete(_ ids: Set<String>, protectGroups: Bool) async -> Bool {
         guard !busy, !ids.isEmpty else { return false }
+        guard !DeliveryStore.shared.blocked else {
+            message = "IMG-004 · Sổ chưa mở được. Tạm khóa dọn ảnh để bảo vệ chứng từ."
+            SmartDiagnostics.shared.record("IMG-004", stage: "ledger_unavailable"); return false
+        }
+        guard ids.isDisjoint(with: protectedAssetIDs),
+              ids.isDisjoint(with: Set(photos.filter(\.favorite).map(\.id))) else {
+            message = "IMG-004 · Bộ ảnh có chứng từ được liên kết hoặc ảnh yêu thích. Bỏ chọn các ảnh được bảo vệ."
+            SmartDiagnostics.shared.record("IMG-004", stage: "protected_photo"); return false
+        }
         guard !protectGroups || DuplicateRules.keepsAtLeastOne(in: groups, deleting: ids) else {
             message = "Mỗi nhóm cần giữ lại ít nhất một ảnh."; return false
         }
         mutating = true; busy = true
         do {
-            try await PhotoLibraryService.delete(ids: ids)
+            try await PhotoLibraryService.delete(ids: ids, protectFavorites: true)
             mutating = false; busy = false; reload()
             message = "Đã gửi \(ids.count) ảnh vào Đã xóa gần đây. Nếu dùng iCloud Photos, thao tác được đồng bộ sang các thiết bị khác."
             return true
         } catch {
-            mutating = false; busy = false; message = error.localizedDescription
+            mutating = false; busy = false
+            message = "IMG-005 · " + error.localizedDescription
+            SmartDiagnostics.shared.record("IMG-005", stage: "photo_delete", error: error)
             return false
         }
     }

@@ -42,3 +42,53 @@ enum ContactLinks {
         return URL(string: "https://zalo.me/" + number)
     }
 }
+
+
+// A profile in the installed bundle is evidence of the embedded signing date,
+// not a live query of the system's provisioning database.
+struct SigningConfirmation: Codable, Equatable, Sendable {
+    let expiry: Date
+    let confirmedAt: Date
+    let profileFingerprint: String
+}
+
+enum SigningExpirySource: String, Codable, Sendable {
+    case embedded, userConfirmed, unknown
+}
+
+struct SigningExpiryDecision: Equatable, Sendable {
+    let expiry: Date?
+    let source: SigningExpirySource
+    let confirmationInvalidated: Bool
+}
+
+extension SigningExpiry {
+    static func resolve(embedded: [Date], fingerprint: String, confirmation: SigningConfirmation?) -> SigningExpiryDecision {
+        if let c = confirmation,
+           c.profileFingerprint == fingerprint,
+           c.expiry.timeIntervalSince1970.isFinite,
+           c.confirmedAt.timeIntervalSince1970.isFinite,
+           c.expiry > c.confirmedAt {
+            // Do not renew a manual date automatically. Once it passes it stays expired.
+            return SigningExpiryDecision(expiry: c.expiry, source: .userConfirmed, confirmationInvalidated: false)
+        }
+        let earliest = embedded.filter { $0.timeIntervalSince1970.isFinite }.min()
+        return SigningExpiryDecision(expiry: earliest, source: earliest == nil ? .unknown : .embedded,
+                                     confirmationInvalidated: confirmation != nil)
+    }
+
+    static func remainingText(expiry: Date, now: Date) -> String {
+        let interval = expiry.timeIntervalSince(now)
+        guard interval.isFinite, interval > 0 else { return "Đã qua mốc hạn" }
+        guard interval >= 60 else { return "Còn dưới 1 phút" }
+        let minutes = Int(min(interval / 60, Double(Int32.max)))
+        let days = minutes / 1440
+        let hours = (minutes % 1440) / 60
+        let remainder = minutes % 60
+        var parts: [String] = []
+        if days > 0 { parts.append("\(days) ngày") }
+        if hours > 0 { parts.append("\(hours) giờ") }
+        if remainder > 0 || parts.isEmpty { parts.append("\(remainder) phút") }
+        return "Còn " + parts.joined(separator: " ")
+    }
+}

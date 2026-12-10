@@ -22,7 +22,7 @@ struct SweepApp: App {
                     .tabItem { Label("Cài đặt", systemImage: "gearshape") }.tag(3)
             }
             .buttonStyle(SweepPill(expanded: false))
-            .tint(SweepStyle.blue)
+            .tint(ForestTheme.accent)
             .environmentObject(library)
             .environmentObject(delivery)
             .environmentObject(router)

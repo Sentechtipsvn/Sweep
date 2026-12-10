@@ -46,7 +46,10 @@ final class FileScanner: ObservableObject {
                 files = output.files; result = output
             } catch {
                 guard token == generation else { return }
-                if !Task.isCancelled { message = error.localizedDescription }
+                if !Task.isCancelled {
+                    message = "FIL-001 · " + error.localizedDescription
+                    SmartDiagnostics.shared.record("FIL-001", stage: "folder_scan", error: error)
+                }
             }
             if token == generation { busy = false }
         }

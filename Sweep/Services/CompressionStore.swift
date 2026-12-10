@@ -46,40 +46,42 @@ final class CompressionStore: ObservableObject {
 
     func importFile(_ url: URL) {
         guard !busy else { return }
-        busy = true; output = nil
+        busy = true; output = nil; source = nil; message = nil
         Task {
             do { source = try await Task.detached(priority: .userInitiated) { try ImportedImage.copy(from: url) }.value }
-            catch { message = error.localizedDescription }
+            catch { message = "IMG-001 · " + error.localizedDescription; SmartDiagnostics.shared.record("IMG-001", stage: "compression_import_file", error: error) }
             busy = false
         }
     }
 
     func importPicker(_ operation: @escaping () async throws -> ImportedImage?) {
         guard !busy else { return }
-        busy = true; output = nil
+        busy = true; output = nil; source = nil; message = nil
         Task {
             do {
                 guard let imported = try await operation() else { throw ImageEncodingError.unreadable }
                 source = imported
-            } catch { message = error.localizedDescription }
+            } catch { message = "IMG-001 · " + error.localizedDescription; SmartDiagnostics.shared.record("IMG-001", stage: "compression_import_picker", error: error) }
             busy = false
         }
     }
 
     func compress(edge: Int, quality: Double) {
         guard !busy, let source else { return }
-        busy = true
+        busy = true; message = nil
+        if let previous = output { try? FileManager.default.removeItem(at: previous.url) }
+        output = nil
         let destination = source.url.deletingLastPathComponent().appendingPathComponent("Sweep-\(UUID().uuidString.prefix(8)).jpg")
         Task {
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
                     try ImageEncoder.encode(source: source.url, destination: destination, maxDimension: edge, quality: quality)
                 }.value
-                if let previous = output { try? FileManager.default.removeItem(at: previous.url) }
                 output = result
             } catch {
                 try? FileManager.default.removeItem(at: destination)
-                message = error.localizedDescription
+                message = "IMG-002 · " + error.localizedDescription
+                SmartDiagnostics.shared.record("IMG-002", stage: "compression_encode", error: error)
             }
             busy = false
         }
@@ -91,14 +93,16 @@ final class CompressionStore: ObservableObject {
         Task {
             let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
             guard status == .authorized || status == .limited else {
-                message = "Sếp cần cho Sendeli quyền thêm ảnh trong Cài đặt để lưu bản nén."; busy = false; return
+                message = "IMG-006 · Sếp cần cho Sendeli quyền thêm ảnh trong Cài đặt để lưu bản nén."
+                SmartDiagnostics.shared.record("IMG-006", stage: "photo_add_permission")
+                busy = false; return
             }
             do {
                 try await PHPhotoLibrary.shared().performChanges {
                     PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: output.url)
                 }
                 message = "Đã lưu bản JPEG mới. Ảnh đầu vào vẫn được giữ nguyên."
-            } catch { message = error.localizedDescription }
+            } catch { message = "IMG-006 · " + error.localizedDescription; SmartDiagnostics.shared.record("IMG-006", stage: "compression_save", error: error) }
             busy = false
         }
     }

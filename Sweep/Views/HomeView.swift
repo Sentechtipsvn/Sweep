@@ -8,37 +8,92 @@ private enum AppRelease {
 struct HomeView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var store: DeliveryStore
-    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 2 : 4) }
+    @EnvironmentObject private var renewal: RenewalManager
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: typeSize.isAccessibilitySize ? 1 : 2)
+    }
+
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 24) {
-                NavigationLink { LibraryView(mode: .duplicates) } label: { ToolIcon(title: "Ảnh trùng", asset: "tool-duplicates") }.accessibilityIdentifier("tool.duplicates")
-                NavigationLink { LibraryView(mode: .screenshots) } label: { ToolIcon(title: "Ảnh màn hình", asset: "tool-screenshots") }
-                NavigationLink { CompressionView() } label: { ToolIcon(title: "Nén ảnh", asset: "tool-compress") }.accessibilityIdentifier("tool.compress")
-                NavigationLink { FilesView() } label: { ToolIcon(title: "Tệp lớn", asset: "tool-files") }
-                NavigationLink { PlacesView() } label: { ToolIcon(title: "Vị trí", asset: "tool-places") }
-                NavigationLink { ContactsView() } label: { ToolIcon(title: "Liên hệ", asset: "tool-contacts") }
-                NavigationLink { MaintenanceView() } label: { ToolIcon(title: "Dọn dẹp", asset: "tool-cleanup") }
-                NavigationLink { PayrollView() } label: {
-                    TimelineView(.periodic(from: .now, by: 60)) { clock in
-                        ToolIcon(title: "Chấm công", asset: "tool-payroll", badge: AttendanceReminderPolicy.showDot(store.ledger, now: clock.date))
-                    }
-                }.accessibilityIdentifier("tool.payroll")
-            }.buttonStyle(.plain).padding(20)
-        }.background(Color(uiColor: .systemGroupedBackground)).sendeliNavigationTitle("Công cụ")
+            VStack(alignment: .leading, spacing: 14) {
+                NavigationLink { ToolkitHealthView() } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.3.layers.3d").font(.system(size: 28, weight: .medium))
+                            .frame(width: 48, height: 48).background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Công cụ thông minh").font(.headline)
+                            Text("8 tiện ích · Kiểm tra tình trạng").font(.caption)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    }.foregroundStyle(.white).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(ForestTheme.hero, in: RoundedRectangle(cornerRadius: 22))
+                }.accessibilityIdentifier("tool.health")
+                sectionTitle("Ảnh & tệp", icon: "photo.on.rectangle")
+                LazyVGrid(columns: columns, spacing: 10) {
+                    NavigationLink { LibraryView(mode: .duplicates) } label: {
+                        ToolIcon(title: "Ảnh trùng", detail: "Tìm bản trùng", asset: "tool-duplicates")
+                    }.accessibilityIdentifier("tool.duplicates")
+                    NavigationLink { LibraryView(mode: .screenshots) } label: {
+                        ToolIcon(title: "Ảnh màn hình", detail: "Lọc ảnh chụp", asset: "tool-screenshots")
+                    }.accessibilityIdentifier("tool.screenshots")
+                    NavigationLink { CompressionView() } label: {
+                        ToolIcon(title: "Nén ảnh", detail: "Giảm dung lượng", asset: "tool-compress")
+                    }.accessibilityIdentifier("tool.compress")
+                    NavigationLink { FilesView() } label: {
+                        ToolIcon(title: "Tệp lớn", detail: "Kiểm tra bộ nhớ", asset: "tool-files")
+                    }.accessibilityIdentifier("tool.files")
+                }
+                sectionTitle("Tiện ích công việc", icon: "briefcase")
+                LazyVGrid(columns: columns, spacing: 10) {
+                    NavigationLink { PlacesView() } label: {
+                        ToolIcon(title: "Vị trí", detail: "Lưu điểm giao", asset: "tool-places")
+                    }.accessibilityIdentifier("tool.places")
+                    NavigationLink { ContactsView() } label: {
+                        ToolIcon(title: "Liên hệ", detail: "Khách & đầu mối", asset: "tool-contacts")
+                    }.accessibilityIdentifier("tool.contacts")
+                    NavigationLink { MaintenanceView() } label: {
+                        ToolIcon(title: "Dọn dẹp", detail: "Dữ liệu tạm", asset: "tool-cleanup")
+                    }.accessibilityIdentifier("tool.cleanup")
+                    NavigationLink { PayrollView() } label: {
+                        TimelineView(.periodic(from: .now, by: 60)) { clock in
+                            ToolIcon(title: "Chấm công", detail: "Công & lương", asset: "tool-payroll",
+                                     badge: AttendanceReminderPolicy.showDot(store.ledger, now: clock.date))
+                        }
+                    }.accessibilityIdentifier("tool.payroll")
+                }
+            }.buttonStyle(.plain).padding(16).frame(maxWidth: 720).frame(maxWidth: .infinity)
+        }.background(ForestBackdrop()).sendeliNavigationTitle("Công cụ")
+    }
+
+    private func sectionTitle(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon).font(.headline).foregroundStyle(ForestTheme.accent)
+            .accessibilityAddTraits(.isHeader)
     }
 }
+
 private struct ToolIcon: View {
     let title: String
+    let detail: String
     let asset: String
     var badge = false
+
     var body: some View {
-        VStack(spacing: 8) {
-            Image(asset).resizable().scaledToFit().frame(maxWidth: 66).aspectRatio(1, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(alignment: .topTrailing) { if badge { Circle().fill(SweepStyle.green).frame(width: 10, height: 10).offset(x: 3, y: -3).accessibilityLabel("Chưa chấm công hôm nay") } }
-            Text(title).font(.caption).foregroundStyle(.primary).multilineTextAlignment(.center).lineLimit(2).frame(minHeight: 32, alignment: .top)
-        }.frame(maxWidth: .infinity).contentShape(Rectangle())
+        HStack(alignment: .center, spacing: 8) {
+            Image(asset).resizable().scaledToFit().frame(width: 42, height: 42)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    if badge { Circle().fill(.orange).frame(width: 10, height: 10)
+                        .offset(x: 3, y: -3).accessibilityLabel("Chưa chấm công hôm nay") }
+                }.accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                .foregroundStyle(ForestTheme.accent).accessibilityHidden(true)
+        }.padding(10).frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
+            .forestCard().contentShape(Rectangle())
     }
 }
 

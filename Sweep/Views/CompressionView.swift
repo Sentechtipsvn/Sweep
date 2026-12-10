@@ -27,6 +27,11 @@ struct CompressionView: View {
                         .background(.black.opacity(0.04), in: RoundedRectangle(cornerRadius: 20))
                 }
                 VStack(alignment: .leading, spacing: 14) {
+                    Text("Cấu hình nhanh").font(.headline)
+                    ViewThatFits(in: .horizontal) {
+                        HStack { presets }
+                        VStack(alignment: .leading) { presets }
+                    }.buttonStyle(.bordered)
                     Text("Kích thước cạnh dài").font(.headline)
                     Picker("Kích thước", selection: $edge) {
                         Text("1280").tag(1280); Text("2048").tag(2048); Text("4096").tag(4096)
@@ -63,7 +68,7 @@ struct CompressionView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }.padding(20).frame(maxWidth: 700).frame(maxWidth: .infinity)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(ForestBackdrop())
         .sendeliNavigationTitle("Nén ảnh")
         .onChange(of: picker) { _, item in
             if let item { store.importPicker { try await item.loadTransferable(type: ImportedImage.self) } }
@@ -84,6 +89,14 @@ struct CompressionView: View {
         .alert("Sendeli", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
             Button("Đã hiểu") { store.message = nil }
         } message: { Text(store.message ?? "") }
+    }
+
+    private var presets: some View {
+        Group {
+            Button("Zalo") { edge = 2048; quality = 0.82 }
+            Button("Hóa đơn") { edge = 4096; quality = 0.92 }
+            Button("Gọn nhẹ") { edge = 1280; quality = 0.70 }
+        }
     }
 
     private var previewKey: String {

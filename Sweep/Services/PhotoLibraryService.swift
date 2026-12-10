@@ -107,11 +107,19 @@ enum PhotoLibraryService {
         }, onCancel: { ticket.cancel() })
     }
 
-    static func delete(ids: Set<String>) async throws {
+    static func delete(ids: Set<String>, protectFavorites: Bool = false) async throws {
         let fetched = PHAsset.fetchAssets(withLocalIdentifiers: Array(ids), options: nil)
         guard fetched.count == ids.count else {
             throw NSError(domain: "Sendeli", code: 1, userInfo: [NSLocalizedDescriptionKey:
                 "Thư viện đã thay đổi. Sếp tải lại danh sách rồi chọn ảnh giúp em nhé."])
+        }
+        if protectFavorites {
+            var containsFavorite = false
+            fetched.enumerateObjects { asset, _, _ in if asset.isFavorite { containsFavorite = true } }
+            guard !containsFavorite else {
+                throw NSError(domain: "Sendeli", code: 4, userInfo: [NSLocalizedDescriptionKey:
+                    "Ảnh yêu thích được bảo vệ trong bộ công cụ."])
+            }
         }
         try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.deleteAssets(fetched) }
     }
