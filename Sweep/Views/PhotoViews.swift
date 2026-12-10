@@ -69,7 +69,8 @@ struct LibraryView: View {
     @State private var confirmDelete = false
 
     var body: some View {
-        List {
+        let protectedIDs = library.protectedAssetIDs
+        return List {
             if !library.canRead {
                 Section {
                     ContentUnavailableView("Cho Sendeli xem ảnh", systemImage: "photo.on.rectangle",
@@ -109,7 +110,7 @@ struct LibraryView: View {
                     ForEach(library.groups) { group in
                         Section {
                             ForEach(group.members) { photo in
-                                photoRow(photo, suggestedKeep: photo.id == group.suggestedKeepID)
+                                photoRow(photo, protectedIDs: protectedIDs, suggestedKeep: photo.id == group.suggestedKeepID)
                             }
                         } header: {
                             Text("\(group.members.count) bản · \(SweepFormat.bytes(group.bytesPerPhoto))/ảnh")
@@ -124,7 +125,7 @@ struct LibraryView: View {
                 } else {
                     Section("\(library.screenshots.count) ảnh màn hình trong phạm vi hiện tại") {
                         if library.screenshots.isEmpty { Text("Chưa có ảnh chụp màn hình trong phạm vi này.").foregroundStyle(.secondary) }
-                        ForEach(library.screenshots) { photo in photoRow(photo) }
+                        ForEach(library.screenshots) { photo in photoRow(photo, protectedIDs: protectedIDs) }
                     }
                 }
             }
@@ -165,8 +166,8 @@ struct LibraryView: View {
         .onChange(of: library.groups.map(\.id)) { _, _ in selected = [] }
     }
 
-    private func photoRow(_ photo: PhotoRecord, suggestedKeep: Bool = false) -> some View {
-        let protected = photo.favorite || library.protectedAssetIDs.contains(photo.id)
+    private func photoRow(_ photo: PhotoRecord, protectedIDs: Set<String>, suggestedKeep: Bool = false) -> some View {
+        let protected = photo.favorite || protectedIDs.contains(photo.id)
         return HStack(spacing: 14) {
             Button { preview = photo } label: {
                 PhotoThumbnail(photo: photo).frame(width: 80, height: 80)

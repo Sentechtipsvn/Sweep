@@ -8,7 +8,6 @@ private enum AppRelease {
 struct HomeView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var store: DeliveryStore
-    @EnvironmentObject private var renewal: RenewalManager
     private var columns: [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: typeSize.isAccessibilitySize ? 1 : 2)
     }
@@ -94,6 +93,10 @@ private struct ToolIcon: View {
                 .foregroundStyle(ForestTheme.accent).accessibilityHidden(true)
         }.padding(10).frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
             .forestCard().contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityHint(detail)
+            .accessibilityValue(badge ? "Chưa chấm công hôm nay" : "")
     }
 }
 

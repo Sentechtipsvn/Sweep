@@ -568,12 +568,20 @@ struct OrderReportView: View {
                 let payload = try ReportAttachments(report: report, jpegs: images, includeText: includeText, only: fileID)
                 if let caption = payload.caption, !payload.images.isEmpty { UIPasteboard.general.string = caption }
                 try presenter.present(payload) { activity, completed, error in
-                    if let error { store.message = error.localizedDescription }
+                    if let error {
+                        store.message = "SHR-006 · " + error.localizedDescription + " · Bản nháp vẫn còn. Kiểm tra và thử chia sẻ lại."
+                        SmartDiagnostics.shared.record("SHR-006", stage: "share_completion", error: error)
+                    }
                     else if ReportShareResult.requiresReceiptCheck(activity: activity?.rawValue, completed: completed, failed: false) {
                         confirm = true
+                    } else if !completed {
+                        SmartDiagnostics.shared.record("SHR-007", stage: "share_not_completed")
                     }
                 }
-            } catch { store.message = error.localizedDescription }
+            } catch {
+                store.message = "SHR-008 · " + error.localizedDescription + " · Bản nháp vẫn còn."
+                SmartDiagnostics.shared.record("SHR-008", stage: "share_present", error: error)
+            }
         }
     }
 }

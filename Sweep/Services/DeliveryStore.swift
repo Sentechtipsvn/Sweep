@@ -178,19 +178,34 @@ final class DeliveryStore: ObservableObject {
         }
     }
     func prepareReport(_ id: UUID, text: String, evidenceIDs: [UUID]? = nil, only fileID: UUID? = nil) async -> (DeliveryReport, [Data])? {
-        guard !busy, !blocked, let database, let order = order(id) else { return nil }
+        guard !busy else {
+            message = "SHR-001 · Đang xử lý báo cáo. Chờ tác vụ hiện tại kết thúc."
+            SmartDiagnostics.shared.record("SHR-001", stage: "report_busy"); return nil
+        }
+        guard !blocked, let database, let order = order(id) else {
+            message = "SHR-002 · Không mở được sổ hoặc đơn hàng. Kiểm tra lại đơn."
+            SmartDiagnostics.shared.record("SHR-002", stage: "report_unavailable"); return nil
+        }
         busy = true; defer { busy = false }
+        var stage = "report_validate"
         do {
             var next = ledger
             let report = try next.prepareReport(id, text: text, evidenceIDs: evidenceIDs)
+            stage = "report_prepare_images"
             let directory = evidenceDirectory
             let images = try await Task.detached(priority: .userInitiated) {
                 try Self.prepareImages(report, order: order, evidence: directory, only: fileID)
             }.value
+            stage = "report_save"
             try database.save(next)
             ledger = next
             return (report, images)
-        } catch { message = error.localizedDescription; return nil }
+        } catch {
+            let code = stage == "report_validate" ? "SHR-003" : stage == "report_prepare_images" ? "SHR-004" : "SHR-005"
+            message = code + " · " + error.localizedDescription
+            SmartDiagnostics.shared.record(code, stage: stage, error: error)
+            return nil
+        }
     }
     func exportBackup(parts: Set<BackupPart> = BackupPart.all) async -> URL? {
         guard !busy, !blocked else { return nil }

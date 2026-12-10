@@ -23,3 +23,6 @@ This commit is a development increment, not an approved release.
 - Attempt to select linked evidence and favorite photos; verify blocked deletion, explicit confirmation for other photos and original report deletion policy unchanged.
 - Fail image import and recompression; verify old source/output cannot accidentally be shared; compare presets on invoice small text.
 - Re-run existing ledger, backup, report-share and UI tests. Install over a backed-up build 26 on device, verify 1–4 photo reports and receipt at destination before release.
+
+## Validation increment
+Report validation, image preparation, persistence, system share presentation, incomplete share and share errors now have fixed SHR diagnostic codes. Existing payload/encoding logic is unchanged; receipt confirmation is still the build-26 flow and requires further redesign. Added UI navigation smoke test and a development-only CI workflow that creates artifacts without publishing releases or changing the AltStore source.

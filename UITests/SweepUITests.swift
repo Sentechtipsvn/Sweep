@@ -242,7 +242,7 @@ final class SweepUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["flow.problem"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["feedback.toast"].exists)
         XCTAssertTrue(app.navigationBars.buttons["Đóng"].isEnabled); app.navigationBars.buttons["Đóng"].tap()
-        app.tabBars.buttons["Công cụ"].tap(); app.buttons["tool.payroll"].tap()
+        app.tabBars.buttons["Công cụ"].tap(); reveal(app.buttons["tool.payroll"], in: app); app.buttons["tool.payroll"].tap()
         XCTAssertTrue(app.scrollViews["payroll.content"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.scrollViews["payroll.content"].collectionViews.count, 0)
         attach(app, name: "production-read-only-feedback-and-attendance")
@@ -340,7 +340,7 @@ final class SweepUITests: XCTestCase {
             if iteration == 2 { XCUIDevice.shared.orientation = .portrait }
             app.navigationBars.buttons["Trở về"].tap()
         }
-        app.buttons["tool.payroll"].tap()
+        reveal(app.buttons["tool.payroll"], in: app); app.buttons["tool.payroll"].tap()
         var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")!
         let today = app.buttons["attendance.day.\(calendar.component(.day, from: Date()))"]
         reveal(today, in: app); XCTAssertTrue(today.waitForExistence(timeout: 10)); today.tap()
@@ -478,7 +478,7 @@ final class SweepUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN", "--delivery-ui-testing", "--reset-delivery"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Công cụ"].waitForExistence(timeout: 20)); app.tabBars.buttons["Công cụ"].tap()
-        app.buttons["tool.payroll"].tap()
+        reveal(app.buttons["tool.payroll"], in: app); app.buttons["tool.payroll"].tap()
         for _ in 0..<2 {
             XCTAssertTrue(app.buttons["payroll.previous"].waitForExistence(timeout: 10)); app.buttons["payroll.previous"].tap()
             XCTAssertTrue(app.buttons["payroll.next"].waitForExistence(timeout: 10)); app.buttons["payroll.next"].tap()
@@ -491,7 +491,7 @@ final class SweepUITests: XCTestCase {
         attach(app, name: "update02-attendance-and-salary")
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN", "--delivery-ui-testing"]
-        app.launch(); app.tabBars.buttons["Công cụ"].tap(); app.buttons["tool.payroll"].tap()
+        app.launch(); app.tabBars.buttons["Công cụ"].tap(); reveal(app.buttons["tool.payroll"], in: app); app.buttons["tool.payroll"].tap()
         XCTAssertTrue(today.waitForExistence(timeout: 10)); XCTAssertTrue(today.label.contains("Đi làm"))
     }
     func testReportFromPaymentSheetOpensFilesDestination() throws {
@@ -677,6 +677,32 @@ final class SweepUITests: XCTestCase {
         attach(app, name: "share-03-persisted")
     }
 
+    func testSmartToolkitHealthAndRenewalEntry() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN", "--delivery-ui-testing", "--reset-delivery"]
+        app.launch()
+        let tools = app.tabBars.buttons["Công cụ"]
+        XCTAssertTrue(tools.waitForExistence(timeout: 20))
+        tools.tap()
+        let health = app.buttons["tool.health"]
+        XCTAssertTrue(health.waitForExistence(timeout: 10))
+        health.tap()
+        XCTAssertTrue(app.staticTexts["Kiểm tra nhanh"].waitForExistence(timeout: 10))
+        let export = app.buttons["Xuất nhật ký JSON"]
+        reveal(export, in: app)
+        XCTAssertTrue(export.isHittable)
+        attach(app, name: "smart-toolkit-health")
+        app.tabBars.buttons["Cài đặt"].tap()
+        let renewal = app.buttons["Gia hạn Sendeli"]
+        reveal(renewal, in: app)
+        renewal.tap()
+        let manual = app.buttons["Xác nhận mốc mới từ AltStore"]
+        reveal(manual, in: app)
+        XCTAssertTrue(manual.waitForExistence(timeout: 10))
+        attach(app, name: "smart-renewal-confirmation")
+    }
+
     func testLaunchNavigationAndPermissionEntry() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -689,7 +715,7 @@ final class SweepUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Cho phép truy cập ảnh"].waitForExistence(timeout: 5))
         attach(app, name: "02-photo-permission")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["tool.compress"].tap()
+        reveal(app.buttons["tool.compress"], in: app); app.buttons["tool.compress"].tap()
         XCTAssertTrue(app.buttons["Tạo bản nén"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Tạo bản nén"].isEnabled)
         attach(app, name: "03-compress")
