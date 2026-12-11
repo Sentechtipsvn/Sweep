@@ -1,0 +1,62 @@
+name: Verify and publish tested Sendeli 0.9.9 (27)
+on:
+  push:
+    branches: [verify/publish-sendeli-0.9.9-build27]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: publish-sendeli-0.9.9-build27
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify exact tested artifact and publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          target=ad0517472f4d94314c7784fd5bc950d71ed0d0fc
+          run=48447536340
+          artifact=16355122241
+          tag=sendeli-0.9.9-build27
+          ipa=Sendeli-0.9.9-build27.ipa
+          gh api "$repo/actions/runs/$run" --jq '[.head_sha,.conclusion] | join("|")' | grep -Fx "$target|success"
+          gh api "$repo/actions/jobs/148815022093" --jq '[.head_sha,.name,.conclusion] | join("|")' | grep -Fx "$target|simulator|success"
+          gh api "$repo/actions/jobs/148815022467" --jq '[.head_sha,.name,.conclusion] | join("|")' | grep -Fx "$target|device|success"
+          gh api "$repo/actions/artifacts/$artifact" --jq '[.workflow_run.head_sha,.workflow_run.id,.name,.expired] | join("|")' | grep -Fx "$target|$run|Sendeli-0.9.9-build27-development|false"
+          gh api "$repo/actions/artifacts/$artifact/zip" > archive.zip
+          echo "4af4459c652e4e983bd514b5f18d779357971e8a02355847f593d86074e8965c  archive.zip" | sha256sum -c -
+          unzip -q archive.zip -d dist
+          cd dist
+          sha256sum -c SHA256.txt
+          python3 - <<'PY'
+          import json, hashlib, plistlib, zipfile
+          from pathlib import Path
+          p=Path('Sendeli-0.9.9-build27.ipa')
+          digest=hashlib.sha256(p.read_bytes()).hexdigest()
+          meta=json.load(open('SIGNING-METADATA.json'))
+          assert (meta['ipa'], meta['version'], meta['build'], meta['sha256']) == (p.name, '0.9.9', '27', digest)
+          expected={'com.sentechtipsvn.sweep','com.sentechtipsvn.sweep.share'}
+          assert {x['bundle_id'] for x in meta['bundles']} == expected
+          assert all(x['app_groups']==['group.com.sentechtipsvn.sweep'] for x in meta['bundles'])
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              for path, bundle in [('Payload/Sweep.app', 'com.sentechtipsvn.sweep'), ('Payload/Sweep.app/PlugIns/SweepShare.appex', 'com.sentechtipsvn.sweep.share')]:
+                  info=plistlib.loads(z.read(path+'/Info.plist'))
+                  assert (info['CFBundleIdentifier'],info['CFBundleShortVersionString'],info['CFBundleVersion']) == (bundle,'0.9.9','27')
+                  assert info['MinimumOSVersion']=='17.0'
+          print(json.dumps({'version':'0.9.9','buildVersion':'27','size':p.stat().st_size,'sha256':digest,'minOSVersion':'17.0'}))
+          PY
+          if gh release view "$tag" --json tagName >/dev/null 2>&1; then
+            gh release download "$tag" --pattern "$ipa" --dir remote
+            cmp "$ipa" "remote/$ipa"
+          else
+            gh release create "$tag" --target "$target" --prerelease --title "Sendeli 0.9.9 (27) — thử nghiệm" --notes "Bản thử nghiệm Smart Toolkit: kiểm tra hồ sơ ký và mốc nhắc gia hạn Sendeli. Đã qua build thiết bị và kiểm thử simulator. AltStore cần ký lại ứng dụng và SweepShare; chưa xác nhận toàn bộ chức năng trên iPhone thật." "$ipa" SHA256.txt SIGNING-METADATA.json
+            gh release download "$tag" --pattern "$ipa" --dir remote
+            cmp "$ipa" "remote/$ipa"
+          fi
